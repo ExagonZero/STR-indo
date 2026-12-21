@@ -2,7 +2,7 @@ version = 4
 
 cloudstream {
     language = "id"
-    authors = listOf("ExtremeBoy")
+    authors = listOf("ExagonZero")
     status = 1
     tvTypes = listOf("Movie", "TvSeries")
     iconUrl = "https://www.google.com/s2/favicons?domain=https://new3.pusatfilm21info.com&sz=%size%"
