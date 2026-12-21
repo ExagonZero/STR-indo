@@ -3,6 +3,7 @@ package com.indo
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import java.net.URLEncoder
 
@@ -25,8 +26,11 @@ class Rebahin : MainAPI() {
         val targetUrl = if (page <= 1) base else "$base/page/$page"
 
         val items = try {
-            val doc = app.get(targetUrl, referer = "$mainUrl/").document
-            parseHtmlCards(doc)
+            val resp = app.get(targetUrl, referer = "$mainUrl/")
+            val doc = resp.document
+            val parsed = parseHtmlCards(doc)
+            println("RebahinHtml [${request.name}] url=$targetUrl links=${doc.select("a[href]").size} imgs=${doc.select("img").size} parsed=${parsed.size}")
+            parsed
         } catch (e: Throwable) {
             println("RebahinHtml [${request.name}] ERR: ${e.javaClass.simpleName}: ${e.message}")
             emptyList()
@@ -35,10 +39,25 @@ class Rebahin : MainAPI() {
         return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
     }
 
+    private fun isNonContentUrl(href: String): Boolean {
+        val lower = href.lowercase()
+        return lower.contains("/page/") ||
+            lower.contains("/genre/") ||
+            lower.contains("/category/") ||
+            lower.contains("/tag/") ||
+            lower.contains("/year/") ||
+            lower.contains("/country/") ||
+            lower.endsWith("/movies/") ||
+            lower.endsWith("/tv/") ||
+            lower.endsWith("/series/")
+    }
+
     private fun parseHtmlCards(doc: org.jsoup.nodes.Document): List<SearchResponse> {
         val candidates = doc.select(
-            "article, .movie-item, .film-item, .item, .card, a[href*=/movies/], a[href*=/tv/]"
-        )
+            "article, .movie-item, .film-item, .item, .card, .ml-item"
+        ).ifEmpty {
+            doc.select("a[href*=/movies/], a[href*=/tv/], a[href*=/series/]")
+        }
 
         val results = mutableListOf<SearchResponse>()
         val seenUrls = HashSet<String>()
@@ -46,16 +65,17 @@ class Rebahin : MainAPI() {
         for (el in candidates) {
             val anchor = if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: continue
             val href = anchor.attr("abs:href").ifBlank { fixUrl(anchor.attr("href")) }
-            if (href.isBlank() || !seenUrls.add(href)) continue
+            if (href.isBlank() || isNonContentUrl(href) || !seenUrls.add(href)) continue
 
             val img = el.selectFirst("img")
             val poster = img?.attr("data-src")?.ifBlank { null }
                 ?: img?.attr("data-lazy-src")?.ifBlank { null }
+                ?: img?.attr("data-original")?.ifBlank { null }
                 ?: img?.attr("src")?.ifBlank { null }
                 ?: anchor.attr("data-poster").ifBlank { null }
 
-            val title = img?.attr("alt")?.trim()?.ifBlank { null }
-                ?: el.selectFirst("h2, h3, .title, .entry-title")?.text()?.trim()?.ifBlank { null }
+            val title = el.selectFirst("h2, h3, .title, .entry-title, .film-name")?.text()?.trim()?.ifBlank { null }
+                ?: img?.attr("alt")?.trim()?.ifBlank { null }
                 ?: anchor.attr("title").trim().ifBlank { null }
                 ?: continue
 
@@ -77,17 +97,22 @@ class Rebahin : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val doc = app.get("$mainUrl/?s=$encoded", referer = "$mainUrl/").document
-        return parseHtmlCards(doc)
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val doc = app.get("$mainUrl/?s=$encoded", referer = "$mainUrl/").document
+            parseHtmlCards(doc)
+        } catch (e: Throwable) {
+            println("RebahinHtml [search] ERR: ${e.message}")
+            emptyList()
+        }
     }
 
     override suspend fun load(url: String): LoadResponse {
         val resp = app.get(url, referer = "$mainUrl/")
         val doc = resp.document
-        val html = resp.text
 
         val title = doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
+            ?.substringBefore(" - ")?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
             ?: throw ErrorLoadingException("Title not found")
@@ -95,14 +120,18 @@ class Rebahin : MainAPI() {
         val poster = doc.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
             ?: doc.selectFirst("img")?.attr("src")?.ifBlank { null }
         val description = doc.selectFirst("meta[property=og:description]")?.attr("content")?.ifBlank { null }
-        val year = Regex("""\b(19|20)\d{2}\b""").find(html)?.groupValues?.firstOrNull()?.toIntOrNull()
+        val year = doc.selectFirst(".year, .release, span:contains(20), span:contains(19)")
+            ?.text()
+            ?.let { Regex("""\b(19|20)\d{2}\b""").find(it)?.groupValues?.firstOrNull()?.toIntOrNull() }
         val tags = doc.select("a[href*=genre], a[href*=category]")
             .map { it.text().trim() }
             .filter { it.isNotBlank() }
             .distinct()
 
-        return if (url.contains("/tv/", ignoreCase = true)) {
-            val episodes = doc.select("a[href*=/episode-], a[href*=eps]")
+        val isTv = url.contains("/tv/", ignoreCase = true) || url.contains("/series/", ignoreCase = true)
+
+        return if (isTv) {
+            val episodes = doc.select("a[href*=/episode-], a[href*=eps], .ep-list a, .episodes a")
                 .mapNotNull { a ->
                     val epUrl = a.attr("abs:href").ifBlank { fixUrl(a.attr("href")) }
                     if (epUrl.isBlank()) return@mapNotNull null
@@ -145,12 +174,16 @@ class Rebahin : MainAPI() {
         doc.select("iframe[src], source[src], video[src]").forEach { el ->
             val src = el.attr("abs:src").ifBlank { el.attr("src") }.trim()
             if (src.isNotBlank()) {
+                val fixed = fixUrl(src)
                 found = true
+                loadExtractor(fixed, "$mainUrl/", subtitleCallback) { link ->
+                    callback(link)
+                }
                 callback(
                     newExtractorLink(
                         source = name,
                         name = "$name Embed",
-                        url = fixUrl(src)
+                        url = fixed
                     ) {
                         referer = "$mainUrl/"
                         quality = Qualities.Unknown.value
