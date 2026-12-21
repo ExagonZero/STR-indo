@@ -31,12 +31,20 @@ class Rebahin : MainAPI() {
         val resp = app.get(url, referer = "$mainUrl/")
         if (!resp.isSuccessful) return emptyList()
 
-        val text = resp.text
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
-        val data: JSONArray = root.optJSONArray("data")
-            ?: root.optJSONArray("results")
-            ?: root.optJSONArray("items")
-            ?: return emptyList()
+        val text = resp.text.trim()
+        if (text.isBlank()) return emptyList()
+
+        val data: JSONArray = when {
+            text.startsWith("[") -> JSONArray(text)
+            text.startsWith("{") -> {
+                val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
+                root.optJSONArray("data")
+                    ?: root.optJSONArray("results")
+                    ?: root.optJSONArray("items")
+                    ?: return emptyList()
+            }
+            else -> return emptyList()
+        }
 
         return (0 until data.length()).mapNotNull { i ->
             val item = data.optJSONObject(i) ?: return@mapNotNull null
@@ -61,12 +69,12 @@ class Rebahin : MainAPI() {
             if (isTv) {
                 newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
                     posterUrl = poster
-                    score = Score.from10(voteAvg)
+                    score = voteAvg?.let { Score.from10(it) }
                 }
             } else {
                 newMovieSearchResponse(title, href, TvType.Movie) {
                     posterUrl = poster
-                    score = Score.from10(voteAvg)
+                    score = voteAvg?.let { Score.from10(it) }
                 }
             }
         }
@@ -118,7 +126,7 @@ class Rebahin : MainAPI() {
                 plot = description
                 this.tags = tags
                 this.year = year
-                score = Score.from10(voteAvg)
+                score = voteAvg?.let { Score.from10(it) }
             }
         } else {
             newMovieLoadResponse(title, url, TvType.Movie, url) {
@@ -126,7 +134,7 @@ class Rebahin : MainAPI() {
                 plot = description
                 this.tags = tags
                 this.year = year
-                score = Score.from10(voteAvg)
+                score = voteAvg?.let { Score.from10(it) }
             }
         }
     }
