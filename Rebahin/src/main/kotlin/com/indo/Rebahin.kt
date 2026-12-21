@@ -4,8 +4,6 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.URLEncoder
 
 class Rebahin : MainAPI() {
@@ -17,121 +15,71 @@ class Rebahin : MainAPI() {
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
 
     override val mainPage = mainPageOf(
-        "api/movies" to "Movies",
-        "api/tv" to "TV Series"
+        "" to "Home",
+        "movies" to "Movies",
+        "tv" to "TV Series"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val base = if (request.data.isBlank()) mainUrl else "$mainUrl/${request.data.trim('/')}"
+        val targetUrl = if (page <= 1) base else "$base/page/$page"
+
         val items = try {
-            fetchApiList("${request.data}?page=$page&limit=24", label = request.name)
+            val doc = app.get(targetUrl, referer = "$mainUrl/").document
+            parseHtmlCards(doc)
         } catch (e: Throwable) {
-            println("RebahinDebug [${request.name}] GET_MAIN_PAGE_ERR: ${e.javaClass.simpleName}: ${e.message}")
+            println("RebahinHtml [${request.name}] ERR: ${e.javaClass.simpleName}: ${e.message}")
             emptyList()
         }
+
         return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
     }
 
-    private suspend fun fetchApiList(path: String, label: String): List<SearchResponse> {
-        val url = if (path.startsWith("http")) path else "$mainUrl/${path.trimStart('/')}"
+    private fun parseHtmlCards(doc: org.jsoup.nodes.Document): List<SearchResponse> {
+        val candidates = doc.select(
+            "article, .movie-item, .film-item, .item, .card, a[href*=/movies/], a[href*=/tv/]"
+        )
 
-        val resp = try {
-            app.get(
-                url = url,
-                referer = "$mainUrl/",
-                headers = mapOf(
-                    "Accept" to "application/json, text/plain, */*",
-                    "User-Agent" to "Mozilla/5.0 (Android 14; Mobile; rv:125.0) Gecko/125.0 Firefox/125.0"
-                )
-            )
-        } catch (e: Exception) {
-            println("RebahinDebug [$label] REQUEST_EXCEPTION url=$url err=${e.javaClass.simpleName}: ${e.message}")
-            return emptyList()
-        }
+        val results = mutableListOf<SearchResponse>()
+        val seenUrls = HashSet<String>()
 
-        val body = resp.text
-        val snippet = sanitizeSnippet(body, limit = 300)
-        println("RebahinDebug [$label] url=$url final=${resp.url} len=${body.length} body=$snippet")
+        for (el in candidates) {
+            val anchor = if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: continue
+            val href = anchor.attr("abs:href").ifBlank { fixUrl(anchor.attr("href")) }
+            if (href.isBlank() || !seenUrls.add(href)) continue
 
-        if (body.isBlank()) return emptyList()
+            val img = el.selectFirst("img")
+            val poster = img?.attr("data-src")?.ifBlank { null }
+                ?: img?.attr("data-lazy-src")?.ifBlank { null }
+                ?: img?.attr("src")?.ifBlank { null }
+                ?: anchor.attr("data-poster").ifBlank { null }
 
-        val trimmed = body.trimStart()
-        val data: JSONArray = when {
-            trimmed.startsWith("[") -> {
-                runCatching { JSONArray(trimmed) }.getOrElse { e ->
-                    println("RebahinDebug [$label] JSONArray_ERR=${e.message}")
-                    return emptyList()
-                }
-            }
-            trimmed.startsWith("{") -> {
-                val root = runCatching { JSONObject(trimmed) }.getOrElse { e ->
-                    println("RebahinDebug [$label] JSONObject_ERR=${e.message}")
-                    return emptyList()
-                }
-                val arr = root.optJSONArray("data")
-                    ?: root.optJSONArray("results")
-                    ?: root.optJSONArray("items")
-                    ?: root.optJSONArray("movies")
-                    ?: root.optJSONArray("tv")
-                if (arr == null) {
-                    val keys = root.keys().asSequence().toList().joinToString(",")
-                    println("RebahinDebug [$label] MISSING_ARRAY_KEY keys=[$keys]")
-                    return emptyList()
-                }
-                arr
-            }
-            else -> {
-                println("RebahinDebug [$label] NON_JSON_RESPONSE body=$snippet")
-                return emptyList()
-            }
-        }
+            val title = img?.attr("alt")?.trim()?.ifBlank { null }
+                ?: el.selectFirst("h2, h3, .title, .entry-title")?.text()?.trim()?.ifBlank { null }
+                ?: anchor.attr("title").trim().ifBlank { null }
+                ?: continue
 
-        val mapped = (0 until data.length()).mapNotNull { i ->
-            val item = data.optJSONObject(i) ?: return@mapNotNull null
-            val id = item.optString("id")
-                .ifBlank { item.optString("tmdbId") }
-                .ifBlank { item.optString("slug") }
-            val title = item.optString("title")
-                .ifBlank { item.optString("name") }
-            if (id.isBlank() || title.isBlank()) return@mapNotNull null
+            val isTv = href.contains("/tv/", ignoreCase = true) ||
+                href.contains("/series/", ignoreCase = true)
 
-            val posterPath = item.optString("posterPath")
-                .ifBlank { item.optString("poster_path") }
-                .ifBlank { item.optString("poster") }
-            val poster = when {
-                posterPath.startsWith("http") -> posterPath
-                posterPath.isNotBlank() -> "https://image.tmdb.org/t/p/w500$posterPath"
-                else -> null
-            }
-
-            val rawType = item.optString("type")
-                .ifBlank { item.optString("media_type") }
-                .lowercase()
-            val isTv = rawType == "tv" || rawType == "series" || rawType == "tvseries"
-            val href = "$mainUrl/${if (isTv) "tv" else "movies"}/$id"
-
-            val voteAvg = item.optDouble("voteAverage", Double.NaN)
-                .takeIf { !it.isNaN() && it > 0.0 }
-
-            if (isTv) {
+            val item = if (isTv) {
                 newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
-                    posterUrl = poster
-                    score = voteAvg?.let { Score.from10(it) }
+                    posterUrl = poster?.let { fixUrl(it) }
                 }
             } else {
                 newMovieSearchResponse(title, href, TvType.Movie) {
-                    posterUrl = poster
-                    score = voteAvg?.let { Score.from10(it) }
+                    posterUrl = poster?.let { fixUrl(it) }
                 }
             }
+            results.add(item)
         }
-
-        println("RebahinDebug [$label] mapped=${mapped.size}")
-        return mapped
+        return results
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        return fetchApiList("api/search?q=$encoded", label = "Search")
+        val doc = app.get("$mainUrl/?s=$encoded", referer = "$mainUrl/").document
+        return parseHtmlCards(doc)
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -145,44 +93,40 @@ class Rebahin : MainAPI() {
             ?: throw ErrorLoadingException("Title not found")
 
         val poster = doc.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
+            ?: doc.selectFirst("img")?.attr("src")?.ifBlank { null }
         val description = doc.selectFirst("meta[property=og:description]")?.attr("content")?.ifBlank { null }
         val year = Regex("""\b(19|20)\d{2}\b""").find(html)?.groupValues?.firstOrNull()?.toIntOrNull()
-        val voteAvg = Regex(""""voteAverage"\s*:\s*([0-9.]+)""").find(html)
-            ?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-
         val tags = doc.select("a[href*=genre], a[href*=category]")
             .map { it.text().trim() }
             .filter { it.isNotBlank() }
             .distinct()
 
-        return if (url.contains("/tv/")) {
-            val episodes = mutableListOf<Episode>()
-            Regex("""/season-(\d+)/episode-(\d+)""").findAll(html).forEach { m ->
-                val season = m.groupValues[1].toIntOrNull() ?: 1
-                val ep = m.groupValues[2].toIntOrNull() ?: return@forEach
-                episodes.add(
-                    newEpisode("$url/season-$season/episode-$ep") {
-                        this.name = "Eps $ep"
-                        this.season = season
-                        this.episode = ep
+        return if (url.contains("/tv/", ignoreCase = true)) {
+            val episodes = doc.select("a[href*=/episode-], a[href*=eps]")
+                .mapNotNull { a ->
+                    val epUrl = a.attr("abs:href").ifBlank { fixUrl(a.attr("href")) }
+                    if (epUrl.isBlank()) return@mapNotNull null
+                    val text = a.text().trim()
+                    val epNum = Regex("""(\d+)""").find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    newEpisode(epUrl) {
+                        name = text.ifBlank { "Episode ${epNum ?: ""}".trim() }
+                        episode = epNum
                     }
-                )
-            }
-            val uniqueEpisodes = episodes.distinctBy { "${it.season}-${it.episode}" }
-            newTvSeriesLoadResponse(title, url, TvType.TvSeries, uniqueEpisodes) {
-                posterUrl = poster
+                }
+                .distinctBy { it.data }
+
+            newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
+                posterUrl = poster?.let { fixUrl(it) }
                 plot = description
                 this.tags = tags
                 this.year = year
-                score = voteAvg?.let { Score.from10(it) }
             }
         } else {
             newMovieLoadResponse(title, url, TvType.Movie, url) {
-                posterUrl = poster
+                posterUrl = poster?.let { fixUrl(it) }
                 plot = description
                 this.tags = tags
                 this.year = year
-                score = voteAvg?.let { Score.from10(it) }
             }
         }
     }
@@ -194,8 +138,26 @@ class Rebahin : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val resp = app.get(data, referer = "$mainUrl/")
+        val doc = resp.document
         val html = resp.text.replace("\\\"", "\"")
         var found = false
+
+        doc.select("iframe[src], source[src], video[src]").forEach { el ->
+            val src = el.attr("abs:src").ifBlank { el.attr("src") }.trim()
+            if (src.isNotBlank()) {
+                found = true
+                callback(
+                    newExtractorLink(
+                        source = name,
+                        name = "$name Embed",
+                        url = fixUrl(src)
+                    ) {
+                        referer = "$mainUrl/"
+                        quality = Qualities.Unknown.value
+                    }
+                )
+            }
+        }
 
         Regex(""""playbackUrl"\s*:\s*"([^"]+)"""").findAll(html).forEach { match ->
             val videoUrl = match.groupValues[1].replace("\\/", "/").trim()
@@ -205,7 +167,7 @@ class Rebahin : MainAPI() {
                     newExtractorLink(
                         source = name,
                         name = "$name Stream",
-                        url = videoUrl
+                        url = fixUrl(videoUrl)
                     ) {
                         referer = "$mainUrl/"
                         quality = Qualities.Unknown.value
@@ -216,8 +178,10 @@ class Rebahin : MainAPI() {
         return found
     }
 
-    private fun sanitizeSnippet(raw: String, limit: Int): String {
-        val singleLine = raw.replace(Regex("""\s+"""), " ").trim()
-        return if (singleLine.length <= limit) singleLine else singleLine.take(limit) + "..."
+    private fun fixUrl(url: String): String {
+        val trimmed = url.trim()
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+        if (trimmed.startsWith("//")) return "https:$trimmed"
+        return "$mainUrl/${trimmed.trimStart('/')}"
     }
 }
