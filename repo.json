@@ -1,6 +1,6 @@
 {
     "name": "Nonton Indo",
-    "description": "CloudStream 3 extensions untuk situs streaming Indonesia",
+    "description": "Situs streaming Indonesia",
     "manifestVersion": 1,
     "pluginLists": [
         "https://github.com/ExagonZero/STR-indo/raw/main/plugins.json"
