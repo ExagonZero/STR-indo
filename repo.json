@@ -1,9 +1,8 @@
-
 {
   "name": "Nonton Indo",
   "description": "Situs streaming Indonesia",
   "manifestVersion": 1,
   "pluginLists": [
-    "https://raw.githubusercontent.com/ExagonZero/STR-indo/main/plugins.json"
+    "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/plugins.json"
   ]
 }
