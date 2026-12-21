@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ExtremeBoyGG/nonton-indo/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ExtremeBoyGG/nonton-indo/build.yml?branch=main&label=build&style=flat-square" alt="Build"></a>
-  <a href="https://github.com/ExtremeBoyGG/nonton-indo/stargazers"><img src="https://img.shields.io/github/stars/ExtremeBoyGG/nonton-indo?style=flat-square&color=FF4D5E" alt="Stars"></a>
-  <a href="https://github.com/ExtremeBoyGG/nonton-indo/commits/main"><img src="https://img.shields.io/github/last-commit/ExtremeBoyGG/nonton-indo?style=flat-square" alt="Last commit"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ExtremeBoyGG/nonton-indo?style=flat-square" alt="License"></a>
+  <a href="https://github.com/ExagonZero/STR-indo/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ExtremeBoyGG/nonton-indo/build.yml?branch=main&label=build&style=flat-square" alt="Build"></a>
+  <a href="https://github.com/ExagonZero/STR-indo/stargazers"><img src="https://img.shields.io/github/stars/ExagonZero/STR-indo?style=flat-square&color=FF4D5E" alt="Stars"></a>
+  <a href="https://github.com/ExagonZero/STR-indo/commits/main"><img src="https://img.shields.io/github/last-commit/ExagonZero/STR-indo?style=flat-square" alt="Last commit"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ExagonZero/STR-indo?style=flat-square" alt="License"></a>
 </p>
 
 <p align="center">
@@ -16,9 +16,9 @@
   ·
   <a href="#daftar-plugin">Daftar Plugin</a>
   ·
-  <a href="https://github.com/ExtremeBoyGG/nonton-indo/issues">Report Bug</a>
+  <a href="https://github.com/ExagonZero/STR-indo/issues">Report Bug</a>
   ·
-  <a href="https://github.com/ExtremeBoyGG/nonton-indo/issues">Request Situs</a>
+  <a href="https://github.com/ExagonZero/STR-indo/issues">Request Situs</a>
 </p>
 
 ---
@@ -52,7 +52,7 @@
 3. Tempel URL repository berikut:
 
 ```
-https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json
+https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/repo.json
 ```
 
 4. Buka repository **Nonton Indo**, lalu install plugin yang diinginkan
@@ -121,7 +121,7 @@ https://raw.githubusercontent.com/ExtremeBoyGG/nonton-indo/builds/repo.json
 
 ```bash
 # Clone repository
-git clone https://github.com/ExtremeBoyGG/nonton-indo.git
+git clone https://github.com/ExagonZero/STR-indo.git
 cd nonton-indo
 
 # Build semua plugin
