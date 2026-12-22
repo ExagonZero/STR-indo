@@ -31,58 +31,58 @@ class Rebahin : MainAPI() {
     // HALAMAN UTAMA
     // ==============================
 
-    override suspend fun getMainPage(
-        page: Int,
-        request: MainPageRequest
-    ): HomePageResponse {
+    
+override suspend fun getMainPage(
+    page: Int,
+    request: MainPageRequest
+): HomePageResponse {
 
-        val base = if (request.data.isBlank()) {
-            mainUrl
-        } else {
-            "$mainUrl/${request.data.trim('/')}"
-        }
+    val base = if (request.data.isBlank()) {
+        mainUrl
+    } else {
+        "$mainUrl/${request.data.trim('/')}"
+    }
 
-        val targetUrl = if (page <= 1) {
-            base
-        } else {
-            "$base/page/$page"
-        }30
+    val targetUrl = if (page <= 1) {
+        base
+    } else {
+        "$base/page/$page"
+    }
 
-        val items = try {
-        
-val items = try {
+    val items: List<SearchResponse> = try {
 
-    val response = app.get(
-        targetUrl,
-        referer = "$mainUrl/",
-        timeout = 30
+        val response = app.get(
+            targetUrl,
+            referer = "$mainUrl/"
+        )
+
+        val doc = response.document
+
+        println("REBAHIN URL: $targetUrl")
+        println("REBAHIN STATUS: ${response.code}")
+        println("REBAHIN TITLE: ${doc.title()}")
+        println("REBAHIN HTML SIZE: ${response.text.length}")
+        println("REBAHIN IMAGES: ${doc.select("img").size}")
+        println("REBAHIN LINKS: ${doc.select("a[href]").size}")
+
+        parseHtmlCards(doc)
+
+    } catch (e: Exception) {
+
+        println("REBAHIN ERROR: ${e.message}")
+        emptyList()
+
+    }
+
+    println("REBAHIN FILMS: ${items.size}")
+
+    return newHomePageResponse(
+        request.name,
+        items,
+        hasNext = items.isNotEmpty()
     )
-
-    val doc = response.document
-
-    println("REBAHIN URL: $targetUrl")
-    println("REBAHIN STATUS: ${response.code}")
-    println("REBAHIN TITLE: ${doc.title()}")
-    println("REBAHIN HTML SIZE: ${response.text.length}")
-    println("REBAHIN IMAGES: ${doc.select("img").size}")
-    println("REBAHIN LINKS: ${doc.select("a[href]").size}")
-
-    parseHtmlCards(doc)
-
-} catch (e: Exception) {
-
-    println("REBAHIN ERROR: ${e.message}")
-
-    emptyList()
 }
 
-println("REBAHIN FILMS: ${items.size}")
-
-return newHomePageResponse(
-    request.name,
-    items,
-    hasNext = items.isNotEmpty()
-)
 
 
     // ==============================
