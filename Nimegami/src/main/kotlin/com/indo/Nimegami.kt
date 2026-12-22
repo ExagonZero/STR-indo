@@ -145,26 +145,39 @@ class Nimegami : MainAPI() {
         return "$base${separator}page=$page"
     }
 
-    override suspend fun getMainPage(
-        page: Int,
-        request: MainPageRequest
-    ): HomePageResponse {
+     suspend fun getMainPage(
+     override suspend fun getMainPage(
+    page: Int,
+    request: MainPageRequest
+): HomePageResponse {
 
-        val url = pageUrl(request.data, page)
+    val url = "$mainUrl/anime/?sort=updated&page=$page"
 
-        val response = app.get(
-            url,
-            headers = headers
+    val response = app.get(
+        url,
+        headers = headers
+    )
+
+    val doc = response.document
+
+    val cards = doc.select("article.anime-card > a.poster-link")
+
+    val debug = newAnimeSearchResponse(
+        "DEBUG | HTTP: ${response.code} | Judul: ${doc.title()} | Kartu: ${cards.size}",
+        mainUrl,
+        TvType.Anime
+    )
+
+    return newHomePageResponse(
+        request.name,
+        listOf(
+            HomePageList(
+                "Hasil Pemeriksaan",
+                listOf(debug)
+            )
         )
-
-        val doc = response.document
-        val items = findCards(doc)
-
-        return newHomePageResponse(
-            request.name,
-            items
-        )
-    }
+    )
+}
 
     // ================= SEARCH =================
 
