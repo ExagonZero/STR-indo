@@ -137,16 +137,10 @@ class Nimegami : MainAPI() {
 
     // ================= MAIN PAGE =================
 
-    private fun pageUrl(
-        base: String,
-        page: Int
-    ): String {
-        val separator = if (base.contains("?")) "&" else "?"
-        return "$base${separator}page=$page"
-    }
+    
+// ================= MAIN PAGE =================
 
-     suspend fun getMainPage(
-     override suspend fun getMainPage(
+override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
 ): HomePageResponse {
@@ -160,20 +154,14 @@ class Nimegami : MainAPI() {
 
     val doc = response.document
 
-    val cards = doc.select("article.anime-card > a.poster-link")
-
-    val debug = newAnimeSearchResponse(
-        "DEBUG | HTTP: ${response.code} | Judul: ${doc.title()} | Kartu: ${cards.size}",
-        mainUrl,
-        TvType.Anime
-    )
+    val results = findCards(doc)
 
     return newHomePageResponse(
         request.name,
         listOf(
             HomePageList(
-                "Hasil Pemeriksaan",
-                listOf(debug)
+                request.name,
+                results
             )
         )
     )
