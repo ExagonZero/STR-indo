@@ -52,7 +52,7 @@
 3. Tempel URL repository berikut:
 
 ```
-https://raw.githubusercontent.com/ExagonZero/STR-indo/main/repo.json
+https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/repo.json
 ```
 
 4. Buka repository **Nonton Indo**, lalu install plugin yang diinginkan
