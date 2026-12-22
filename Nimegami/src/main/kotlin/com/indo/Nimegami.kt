@@ -170,15 +170,17 @@ override suspend fun getMainPage(
 
     val results = findCards(doc)
 
-    return newHomePageResponse(
-        request.name,
+    
+    return HomePageResponse(
         listOf(
             HomePageList(
                 request.name,
                 results
             )
-        )
+        ),
+        hasNext = results.isNotEmpty()
     )
+
 }
 
 
