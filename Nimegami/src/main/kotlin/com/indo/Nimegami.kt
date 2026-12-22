@@ -146,7 +146,22 @@ override suspend fun getMainPage(
     request: MainPageRequest
 ): HomePageResponse {
 
-    val url = mainPage[0].url
+    val urls = listOf(
+        "$mainUrl/anime/?sort=updated",
+        "$mainUrl/anime/?status=RELEASING&sort=updated",
+        "$mainUrl/anime/?sort=popular"
+    )
+
+    val index = request.name.let {
+        when (it) {
+            "Sedang Tayang" -> 1
+            "Anime Populer" -> 2
+            else -> 0
+        }
+    }
+
+    val separator = if (urls[index].contains("?")) "&" else "?"
+    val url = "${urls[index]}${separator}page=$page"
 
     val doc = app.get(
         url,
@@ -155,15 +170,17 @@ override suspend fun getMainPage(
 
     val results = findCards(doc)
 
-    return HomePageResponse(
+    return newHomePageResponse(
+        request.name,
         listOf(
             HomePageList(
-                "Anime Terbaru",
+                request.name,
                 results
             )
         )
     )
 }
+
 
 
     // ================= SEARCH =================
