@@ -22,6 +22,7 @@ class Rebahin : MainAPI() {
     )
 
     
+
 override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
@@ -42,23 +43,46 @@ override suspend fun getMainPage(
     return try {
         val response = app.get(
             targetUrl,
-            referer = "$mainUrl/"
+            referer = "$mainUrl/",
+            headers = mapOf(
+                "User-Agent" to
+                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36",
+                "Accept" to
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            )
         )
 
         val doc = response.document
-        val html = response.text
 
-        println("========== REBAHIN DEBUG ==========")
-        println("URL: $targetUrl")
-        println("HTTP: ${response.code}")
-        println("TITLE: ${doc.title()}")
-        println("HTML LENGTH: ${html.length}")
-        println("BODY: ${doc.body()?.text()?.take(1500)}")
-        println("TOTAL LINKS: ${doc.select("a[href]").size}")
+        println("REBAHIN STATUS: ${response.code}")
+        println("REBAHIN TITLE: ${doc.title()}")
+        println("REBAHIN HTML: ${response.text.length}")
+        println("REBAHIN IMAGES: ${doc.select("img").size}")
+        println("REBAHIN LINKS: ${doc.select("a[href]").size}")
+        println("REBAHIN NONTON: ${
+            doc.select("a[href*=nonton-]").size
+        }")
 
-        doc.select("a[href]").take(30).forEach {
-            println("LINK: ${it.attr("abs:href")} TITLE: ${it.text()}")
-        }
+        val items = parseHtmlCards(doc)
+
+        println("REBAHIN FILMS: ${items.size}")
+
+        newHomePageResponse(
+            request.name,
+            items,
+            hasNext = items.isNotEmpty()
+        )
+
+    } catch (e: Exception) {
+        println("REBAHIN ERROR: ${e.message}")
+
+        newHomePageResponse(
+            request.name,
+            emptyList(),
+            hasNext = false
+        )
+    }
+}
 
         val items = parseHtmlCards(doc)
 
