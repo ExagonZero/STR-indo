@@ -125,8 +125,8 @@ private fun parseHtmlCards(
         val card = a.parent()
 
         val img = a.selectFirst("img")
-            ?: card.selectFirst("img")
-            ?: card.parent()?.selectFirst("img")
+            ?: card?.selectFirst("img")
+            ?: card?.parent()?.selectFirst("img")
 
         val poster = listOf(
             img?.attr("data-src"),
@@ -143,7 +143,7 @@ private fun parseHtmlCards(
             a.attr("title"),
             img?.attr("alt"),
             a.selectFirst("h2, h3, h4, .title")?.text(),
-            card.text()
+            card?.text()
         ).firstOrNull {
             !it.isNullOrBlank()
         }?.trim()
