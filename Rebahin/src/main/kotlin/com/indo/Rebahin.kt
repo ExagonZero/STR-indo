@@ -1,4 +1,3 @@
-
 package com.indo
 
 import com.lagradost.cloudstream3.*
@@ -6,6 +5,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import java.net.URI
 import java.net.URLEncoder
 
 class Rebahin : MainAPI() {
@@ -22,212 +22,248 @@ class Rebahin : MainAPI() {
     )
 
     override val mainPage = mainPageOf(
-    "" to "Home"
-)
+        "" to "Home"
+    )
+
+    // Domain aktif setelah redirect/migrasi; diperbarui otomatis jika terdeteksi
+    @Volatile
+    private var activeBaseUrl: String = mainUrl
+
+    private val defaultHeaders = mapOf(
+        "User-Agent" to "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language" to "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"
+    )
+
+    // ==============================
+    // HELPER LOG & REDIRECT DOMAIN
+    // ==============================
+
+    private fun extractOrigin(rawUrl: String): String? {
+        return try {
+            val uri = URI(rawUrl.trim())
+            val host = uri.host ?: return null
+            val scheme = uri.scheme ?: "https"
+            val portPart = if (uri.port != -1) ":${uri.port}" else ""
+            "$scheme://$host$portPart"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun updateActiveBaseFromResponse(finalUrl: String, isChallenge: Boolean) {
+        if (isChallenge) return
+        val origin = extractOrigin(finalUrl) ?: return
+        if (origin != activeBaseUrl) {
+            println("REBAHIN REDIRECT DOMAIN: $activeBaseUrl -> $origin")
+            activeBaseUrl = origin
+        }
+    }
+
+    private fun logResponse(
+        tag: String,
+        requestedUrl: String,
+        response: com.lagradost.nicehttp.NiceResponse
+    ): Boolean {
+        val body = response.text
+        val isChallenge = response.code in listOf(403, 429, 503) ||
+            body.contains("Just a moment", true) ||
+            body.contains("cf-browser-verification", true) ||
+            body.contains("challenge-platform", true)
+
+        val serverHeader = response.headers["server"] ?: "-"
+        val cfMitigated = response.headers["cf-mitigated"] ?: "-"
+
+        println(
+            "$tag | req=$requestedUrl | final=${response.url} | code=${response.code} | " +
+                "len=${body.length} | challenge=$isChallenge | server=$serverHeader | cf-mitigated=$cfMitigated"
+        )
+
+        updateActiveBaseFromResponse(response.url, isChallenge)
+        return isChallenge
+    }
+
+    private fun currentBaseUrl(): String = activeBaseUrl.trimEnd('/')
+
+    private fun fixUrl(url: String, baseOverride: String? = null): String {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return ""
+
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return trimmed
+        }
+
+        if (trimmed.startsWith("//")) {
+            return "https:$trimmed"
+        }
+
+        val base = (baseOverride ?: currentBaseUrl()).trimEnd('/')
+        return "$base/${trimmed.trimStart('/')}"
+    }
+
     // ==============================
     // HALAMAN UTAMA
     // ==============================
 
-    
-override suspend fun getMainPage(
-    page: Int,
-    request: MainPageRequest
-): HomePageResponse {
+    override suspend fun getMainPage(
+        page: Int,
+        request: MainPageRequest
+    ): HomePageResponse {
+        val base = if (request.data.isBlank()) {
+            currentBaseUrl()
+        } else {
+            "${currentBaseUrl()}/${request.data.trim('/')}"
+        }
 
-    val base = if (request.data.isBlank()) {
-        mainUrl
-    } else {
-        "$mainUrl/${request.data.trim('/')}"
-    }
+        val targetUrl = if (page <= 1) {
+            base
+        } else {
+            "$base/page/$page"
+        }
 
-    val targetUrl = if (page <= 1) {
-        base
-    } else {
-        "$base/page/$page"
-    }
+        val items: List<SearchResponse> = try {
+            val response = app.get(
+                targetUrl,
+                headers = defaultHeaders,
+                referer = "${currentBaseUrl()}/"
+            )
 
-    val items: List<SearchResponse> = try {
+            val isChallenge = logResponse("REBAHIN MAIN", targetUrl, response)
+            if (isChallenge) {
+                println("REBAHIN MAIN BLOCKED: Melewati challenge Cloudflare tidak didukung langsung di HTTP client.")
+                emptyList()
+            } else {
+                val doc = response.document
+                println("REBAHIN TITLE: ${doc.title()} | IMG: ${doc.select("img").size} | A: ${doc.select("a[href]").size}")
+                parseHtmlCards(doc, extractOrigin(response.url))
+            }
+        } catch (e: Exception) {
+            println("REBAHIN MAIN ERROR: ${e.message}")
+            emptyList()
+        }
 
-        val response = app.get(
-            targetUrl,
-            referer = "$mainUrl/"
+        println("REBAHIN FILMS: ${items.size}")
+        return newHomePageResponse(
+            request.name,
+            items,
+            hasNext = items.isNotEmpty()
         )
-
-        val doc = response.document
-
-        println("REBAHIN URL: $targetUrl")
-        println("REBAHIN STATUS: ${response.code}")
-        println("REBAHIN TITLE: ${doc.title()}")
-        println("REBAHIN HTML SIZE: ${response.text.length}")
-        println("REBAHIN IMAGES: ${doc.select("img").size}")
-        println("REBAHIN LINKS: ${doc.select("a[href]").size}")
-
-        parseHtmlCards(doc)
-
-    } catch (e: Exception) {
-
-        println("REBAHIN ERROR: ${e.message}")
-        emptyList()
-
     }
-
-    println("REBAHIN FILMS: ${items.size}")
-
-    return newHomePageResponse(
-        request.name,
-        items,
-        hasNext = items.isNotEmpty()
-    )
-}
-
-
 
     // ==============================
     // PARSE DAFTAR FILM
     // ==============================
 
-    
+    private fun parseHtmlCards(
+        doc: org.jsoup.nodes.Document,
+        baseOrigin: String? = null
+    ): List<SearchResponse> {
+        val results = mutableListOf<SearchResponse>()
+        val seen = mutableSetOf<String>()
 
-private fun parseHtmlCards(
-    doc: org.jsoup.nodes.Document
-): List<SearchResponse> {
-
-    val results = mutableListOf<SearchResponse>()
-    val seen = mutableSetOf<String>()
-
-    // Fokus pada tautan halaman film
-    val anchors = doc.select(
-        "a[href*=nonton-], " +
-        "a[href*=/series/], " +
-        "a[href*=/tv/]"
-    )
-
-    for (a in anchors) {
-
-        try {
-
-            val rawHref = a.attr("href").trim()
-
-            if (rawHref.isBlank()) continue
-
-            val href = fixUrl(rawHref)
-                .substringBefore("#")
-                .substringBefore("?")
-                .trim()
-
-            if (
-                !href.contains("nonton-", true) &&
-                !href.contains("/series/", true) &&
-                !href.contains("/tv/", true)
-            ) continue
-
-            if (!seen.add(href)) continue
-
-            // Cari wadah kartu film
-            val containers = listOfNotNull(
-                a,
-                a.parent(),
-                a.parent()?.parent(),
-                a.parent()?.parent()?.parent()
-            )
-
-            val card = containers.firstOrNull {
-                it.selectFirst("img") != null
-            } ?: a.parent()
-
-            // Cari poster
-            val img = a.selectFirst("img")
-                ?: card?.selectFirst("img")
-
-            val poster = listOf(
-                img?.attr("data-lazy-src"),
-                img?.attr("data-src"),
-                img?.attr("data-original"),
-                img?.attr("data-thumb"),
-                img?.attr("src"),
-                a.attr("data-poster")
-            ).firstOrNull {
-                !it.isNullOrBlank() &&
-                !it.startsWith("data:image")
-            }?.let {
-                fixUrl(it)
-            }
-
-            // Ambil judul
-            val title = listOf(
-                img?.attr("alt"),
-                a.attr("title"),
-                card?.selectFirst(
-                    ".title, .tt, h2, h3, h4"
-                )?.text(),
-                a.selectFirst(
-                    ".title, .tt, h2, h3, h4"
-                )?.text(),
-                a.text(),
-                card?.text()
-            ).firstOrNull {
-                !it.isNullOrBlank()
-            }?.replace(Regex("\\s+"), " ")
-                ?.trim()
-                ?.takeIf {
-                    it.length in 2..180
-                }
-
-            if (title.isNullOrBlank()) continue
-
-            val isSeries =
-                href.contains("/series/", true) ||
-                href.contains("/tv/", true)
-
-            results.add(
-                newMovieSearchResponse(
-                    title,
-                    href,
-                    if (isSeries) {
-                        TvType.TvSeries
-                    } else {
-                        TvType.Movie
-                    }
-                ) {
-                    posterUrl = poster
-                }
-            )
-
-        } catch (e: Exception) {
-
-            println(
-                "REBAHIN ITEM ERROR: ${e.message}"
-            )
+        val primaryAnchors = doc.select(
+            "a[href*=nonton-], a[href*=/series/], a[href*=/tv/], a[href*=/movie/]"
+        )
+        val anchors = if (primaryAnchors.isNotEmpty()) {
+            primaryAnchors
+        } else {
+            doc.select("article a[href]:has(img), .movie a[href]:has(img), .film a[href]:has(img)")
         }
+
+        for (a in anchors) {
+            try {
+                val rawHref = a.attr("href").trim()
+                if (rawHref.isBlank()) continue
+
+                val href = fixUrl(rawHref, baseOrigin)
+                    .substringBefore("#")
+                    .substringBefore("?")
+                    .trim()
+
+                if (href.isBlank() || !seen.add(href)) continue
+                if (
+                    href.contains("/genre/", true) ||
+                    href.contains("/tag/", true) ||
+                    href.contains("/year/", true) ||
+                    href.contains("/category/", true)
+                ) continue
+
+                val card = listOfNotNull(a, a.parent(), a.parent()?.parent())
+                    .firstOrNull { it.selectFirst("img") != null } ?: a.parent()
+
+                val img = a.selectFirst("img") ?: card?.selectFirst("img")
+                val poster = listOf(
+                    img?.attr("data-lazy-src"),
+                    img?.attr("data-src"),
+                    img?.attr("data-original"),
+                    img?.attr("data-wpfc-original-src"),
+                    img?.attr("data-thumb"),
+                    img?.attr("src"),
+                    img?.attr("data-srcset")?.substringBefore(",")?.trim()?.substringBefore(" "),
+                    a.attr("data-poster")
+                ).firstOrNull { candidate ->
+                    !candidate.isNullOrBlank() &&
+                        !candidate.startsWith("data:image", true) &&
+                        !candidate.contains("loader", true) &&
+                        !candidate.contains("blank.", true)
+                }?.let { fixUrl(it, baseOrigin) }
+
+                val title = listOf(
+                    card?.selectFirst(".entry-title, .title, .tt, h2, h3, h4")?.text(),
+                    a.selectFirst(".entry-title, .title, .tt, h2, h3, h4")?.text(),
+                    img?.attr("alt"),
+                    a.attr("title"),
+                    a.text()
+                ).firstOrNull { !it.isNullOrBlank() }
+                    ?.replace(Regex("\\s+"), " ")
+                    ?.trim()
+                    ?.takeIf { it.length in 2..180 }
+
+                if (title.isNullOrBlank()) continue
+
+                val isSeries = href.contains("/series/", true) ||
+                    href.contains("/tv/", true) ||
+                    href.contains("/episode-", true)
+
+                results.add(
+                    newMovieSearchResponse(
+                        title,
+                        href,
+                        if (isSeries) TvType.TvSeries else TvType.Movie
+                    ) {
+                        posterUrl = poster
+                    }
+                )
+            } catch (e: Exception) {
+                println("REBAHIN ITEM ERROR: ${e.message}")
+            }
+        }
+
+        println("REBAHIN CATALOG LINKS: ${anchors.size} | PARSED: ${results.size}")
+        return results
     }
-
-    println("REBAHIN CATALOG LINKS: ${anchors.size}")
-    println("REBAHIN FILMS FOUND: ${results.size}")
-
-    return results
-}
-
-
-
 
     // ==============================
     // PENCARIAN
     // ==============================
 
-    override suspend fun search(
-        query: String
-    ): List<SearchResponse> {
-
+    override suspend fun search(query: String): List<SearchResponse> {
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
+            val searchUrl = "${currentBaseUrl()}/?s=$encoded"
 
-            val doc = app.get(
-                "$mainUrl/?s=$encoded",
-                referer = "$mainUrl/"
-            ).document
+            val response = app.get(
+                searchUrl,
+                headers = defaultHeaders,
+                referer = "${currentBaseUrl()}/"
+            )
 
-            parseHtmlCards(doc)
-
+            val isChallenge = logResponse("REBAHIN SEARCH", searchUrl, response)
+            if (isChallenge) {
+                emptyList()
+            } else {
+                parseHtmlCards(response.document, extractOrigin(response.url))
+            }
         } catch (e: Exception) {
             println("REBAHIN SEARCH ERROR: ${e.message}")
             emptyList()
@@ -235,122 +271,130 @@ private fun parseHtmlCards(
     }
 
     // ==============================
-    // DETAIL FILM
+    // DETAIL FILM & EPISODE
     // ==============================
 
     override suspend fun load(url: String): LoadResponse {
+        val resolvedUrl = fixUrl(url)
+        val response = app.get(
+            resolvedUrl,
+            headers = defaultHeaders,
+            referer = "${currentBaseUrl()}/"
+        )
 
-        val doc = app.get(
-            url,
-            referer = "$mainUrl/"
-        ).document
+        val isChallenge = logResponse("REBAHIN LOAD", resolvedUrl, response)
+        if (isChallenge) {
+            throw ErrorLoadingException("Blocked by Cloudflare / challenge")
+        }
 
-        val title = doc.selectFirst(
-            "meta[property=og:title]"
-        )?.attr("content")
+        val doc = response.document
+        val pageOrigin = extractOrigin(response.url)
+
+        val title = doc.selectFirst("meta[property=og:title]")
+            ?.attr("content")
             ?.trim()
             ?.substringBefore(" - ")
             ?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: doc.selectFirst("h1")
+            ?: doc.selectFirst("h1, .entry-title")
                 ?.text()
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
             ?: throw ErrorLoadingException("Title not found")
 
-        val poster = doc.selectFirst(
-            "meta[property=og:image]"
-        )?.attr("content")
-            ?.ifBlank { null }
-            ?: doc.selectFirst("img")
-                ?.attr("src")
-                ?.ifBlank { null }
+        val poster = listOf(
+            doc.selectFirst("meta[property=og:image]")?.attr("content"),
+            doc.selectFirst(".poster img, .thumb img, article img")?.attr("data-src"),
+            doc.selectFirst(".poster img, .thumb img, article img")?.attr("src")
+        ).firstOrNull { !it.isNullOrBlank() && !it.startsWith("data:image", true) }
+            ?.let { fixUrl(it, pageOrigin) }
 
-        val description = doc.selectFirst(
-            "meta[property=og:description]"
-        )?.attr("content")
+        val description = doc.selectFirst("meta[property=og:description]")
+            ?.attr("content")
+            ?.trim()
             ?.ifBlank { null }
 
-        val year = doc.selectFirst(
-            ".year, .release, span:contains(20), span:contains(19)"
-        )?.text()
-            ?.let {
+        val year = doc.selectFirst(".year, .release, span:contains(20), span:contains(19)")
+            ?.text()
+            ?.let { text ->
                 Regex("""\b(19|20)\d{2}\b""")
-                    .find(it)
+                    .find(text)
                     ?.groupValues
                     ?.firstOrNull()
                     ?.toIntOrNull()
             }
 
-        val tags = doc.select(
-            "a[href*=genre], a[href*=category]"
-        ).map {
-            it.text().trim()
-        }.filter {
-            it.isNotBlank()
-        }.distinct()
+        val tags = doc.select("a[href*=genre], a[href*=category]")
+            .map { it.text().trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
 
-        val isTv = url.contains(
-            "/tv/",
-            ignoreCase = true
-        ) || url.contains(
-            "/series/",
-            ignoreCase = true
+        val episodeElements = doc.select(
+            ".ep-list a[href], .episodes a[href], .episodelist a[href], " +
+                "a[href*=/episode-], a[href*=-episode-]"
         )
 
+        val isTv = resolvedUrl.contains("/tv/", ignoreCase = true) ||
+            resolvedUrl.contains("/series/", ignoreCase = true) ||
+            episodeElements.isNotEmpty()
+
         return if (isTv) {
+            val episodes = episodeElements.mapNotNull { a ->
+                val rawHref = a.attr("href").trim()
+                if (rawHref.isBlank()) return@mapNotNull null
 
-            val episodes = doc.select(
-                "a[href*=/episode-], a[href*=eps], .ep-list a, .episodes a"
-            ).mapNotNull { a ->
+                val epUrl = fixUrl(rawHref, pageOrigin)
+                    .substringBefore("#")
+                    .trim()
 
-                val epUrl = a.attr("abs:href")
-                    .ifBlank { fixUrl(a.attr("href")) }
+                if (
+                    epUrl.isBlank() ||
+                    epUrl.equals(response.url, ignoreCase = true) ||
+                    epUrl.contains("share=", true) ||
+                    epUrl.contains("intent=", true)
+                ) return@mapNotNull null
 
-                if (epUrl.isBlank()) {
-                    return@mapNotNull null
-                }
-
-                val text = a.text().trim()
-
-                val epNum = Regex("""(\d+)""")
-                    .find(text)
+                val labelText = a.text().replace(Regex("\\s+"), " ").trim()
+                val epNum = Regex("""(?:episode|eps|ep)?\s*[-:#]?\s*(\d{1,4})""", RegexOption.IGNORE_CASE)
+                    .find(labelText)
                     ?.groupValues
                     ?.getOrNull(1)
                     ?.toIntOrNull()
+                    ?: Regex("""episode[-/](\d{1,4})""", RegexOption.IGNORE_CASE)
+                        .find(epUrl)
+                        ?.groupValues
+                        ?.getOrNull(1)
+                        ?.toIntOrNull()
 
                 newEpisode(epUrl) {
-                    name = text.ifBlank {
-                        "Episode ${epNum ?: ""}".trim()
-                    }
+                    name = labelText.ifBlank { "Episode ${epNum ?: ""}".trim() }
                     episode = epNum
                 }
-
-            }.distinctBy {
-                it.data
             }
+                .distinctBy { it.data }
+                .sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name })
+
+            println("REBAHIN EPISODES: ${episodes.size} (raw=${episodeElements.size})")
 
             newTvSeriesLoadResponse(
                 title,
-                url,
+                response.url,
                 TvType.TvSeries,
                 episodes
             ) {
-                posterUrl = poster?.let { fixUrl(it) }
+                posterUrl = poster
                 plot = description
                 this.tags = tags
                 this.year = year
             }
-
         } else {
-
             newMovieLoadResponse(
                 title,
-                url,
+                response.url,
                 TvType.Movie,
-                url
+                response.url
             ) {
-                posterUrl = poster?.let { fixUrl(it) }
+                posterUrl = poster
                 plot = description
                 this.tags = tags
                 this.year = year
@@ -359,7 +403,7 @@ private fun parseHtmlCards(
     }
 
     // ==============================
-    // LINK VIDEO
+    // LINK VIDEO (LOADLINKS)
     // ==============================
 
     override suspend fun loadLinks(
@@ -368,98 +412,98 @@ private fun parseHtmlCards(
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-
+        val targetUrl = fixUrl(data)
         val resp = app.get(
-            data,
-            referer = "$mainUrl/"
+            targetUrl,
+            headers = defaultHeaders,
+            referer = "${currentBaseUrl()}/"
         )
 
-        val doc = resp.document
-        val html = resp.text.replace("\\\"", "\"")
+        val isChallenge = logResponse("REBAHIN LINKS", targetUrl, resp)
+        if (isChallenge) {
+            return false
+        }
 
+        val doc = resp.document
+        val pageOrigin = extractOrigin(resp.url)
+        val html = resp.text.replace("\\\"", "\"")
+        val seenLinks = mutableSetOf<String>()
         var found = false
 
-        doc.select(
-            "iframe[src], source[src], video[src]"
-        ).forEach { el ->
+        // 1. Embed / Iframe -> serahkan ke extractor Cloudstream
+        val embedEls = doc.select(
+            "iframe[src], iframe[data-src], source[src], video[src]"
+        )
+        println("REBAHIN EMBEDS FOUND: ${embedEls.size}")
 
-            val src = el.attr("abs:src")
-                .ifBlank { el.attr("src") }
-                .trim()
+        for (el in embedEls) {
+            val rawSrc = listOf(
+                el.attr("data-src"),
+                el.attr("src")
+            ).firstOrNull { !it.isNullOrBlank() }?.trim() ?: continue
 
-            if (src.isNotBlank()) {
+            val fixed = fixUrl(rawSrc, pageOrigin)
+            if (fixed.isBlank() || !seenLinks.add("embed:$fixed")) continue
 
-                val fixed = fixUrl(src)
+            val isDirectMedia = fixed.contains(".m3u8", true) || fixed.contains(".mp4", true)
+            if (isDirectMedia) {
                 found = true
-
-                loadExtractor(
-                    fixed,
-                    "$mainUrl/",
-                    subtitleCallback
-                ) { link ->
-                    callback(link)
-                }
-
                 callback(
                     newExtractorLink(
                         source = name,
-                        name = "$name Embed",
+                        name = "$name Direct",
                         url = fixed
                     ) {
-                        referer = "$mainUrl/"
+                        referer = "${currentBaseUrl()}/"
+                        quality = Qualities.Unknown.value
+                    }
+                )
+            } else {
+                val extracted = loadExtractor(
+                    fixed,
+                    "${currentBaseUrl()}/",
+                    subtitleCallback,
+                    callback
+                )
+                if (extracted) {
+                    found = true
+                } else {
+                    println("REBAHIN EXTRACTOR MISS: $fixed")
+                }
+            }
+        }
+
+        // 2. Direct stream dari JSON/JS (playbackUrl / file / sources)
+        val streamPatterns = listOf(
+            Regex(""""playbackUrl"\s*:\s*"([^"]+)""""),
+            Regex("""(?:file|src)\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']""", RegexOption.IGNORE_CASE)
+        )
+
+        var regexHits = 0
+        for (pattern in streamPatterns) {
+            for (match in pattern.findAll(html)) {
+                val candidate = match.groupValues[1]
+                    .replace("\\/", "/")
+                    .trim()
+                val fixed = fixUrl(candidate, pageOrigin)
+                if (fixed.isBlank() || !seenLinks.add("stream:$fixed")) continue
+
+                regexHits++
+                found = true
+                callback(
+                    newExtractorLink(
+                        source = name,
+                        name = "$name Stream",
+                        url = fixed
+                    ) {
+                        referer = "${currentBaseUrl()}/"
                         quality = Qualities.Unknown.value
                     }
                 )
             }
         }
 
-        Regex(""""playbackUrl"\s*:\s*"([^"]+)"""")
-            .findAll(html)
-            .forEach { match ->
-
-                val videoUrl = match.groupValues[1]
-                    .replace("\\/", "/")
-                    .trim()
-
-                if (videoUrl.isNotBlank()) {
-
-                    found = true
-
-                    callback(
-                        newExtractorLink(
-                            source = name,
-                            name = "$name Stream",
-                            url = fixUrl(videoUrl)
-                        ) {
-                            referer = "$mainUrl/"
-                            quality = Qualities.Unknown.value
-                        }
-                    )
-                }
-            }
-
+        println("REBAHIN STREAM REGEX HITS: $regexHits | FOUND: $found")
         return found
-    }
-
-    // ==============================
-    // PERBAIKI URL
-    // ==============================
-
-    private fun fixUrl(url: String): String {
-
-        val trimmed = url.trim()
-
-        if (
-            trimmed.startsWith("http://") ||
-            trimmed.startsWith("https://")
-        ) {
-            return trimmed
-        }
-
-        if (trimmed.startsWith("//")) {
-            return "https:$trimmed"
-        }
-
-        return "$mainUrl/${trimmed.trimStart('/')}"
     }
 }
