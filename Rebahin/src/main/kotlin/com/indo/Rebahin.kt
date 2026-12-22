@@ -23,11 +23,11 @@ class Rebahin : MainAPI() {
 
     
 
+
 override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
 ): HomePageResponse {
-
     val base = if (request.data.isBlank()) {
         mainUrl
     } else {
@@ -40,49 +40,30 @@ override suspend fun getMainPage(
         "$base/page/$page"
     }
 
-    return try {
-        val response = app.get(
-            targetUrl,
-            referer = "$mainUrl/",
-            headers = mapOf(
-                "User-Agent" to
-                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36",
-                "Accept" to
-                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-            )
-        )
-
+    val items = try {
+        val response = app.get(targetUrl, referer = "$mainUrl/")
         val doc = response.document
 
         println("REBAHIN STATUS: ${response.code}")
         println("REBAHIN TITLE: ${doc.title()}")
-        println("REBAHIN HTML: ${response.text.length}")
         println("REBAHIN IMAGES: ${doc.select("img").size}")
         println("REBAHIN LINKS: ${doc.select("a[href]").size}")
-        println("REBAHIN NONTON: ${
-            doc.select("a[href*=nonton-]").size
-        }")
+        println("REBAHIN NONTON: ${doc.select("a[href*=nonton-]").size}")
 
-        val items = parseHtmlCards(doc)
-
-        println("REBAHIN FILMS: ${items.size}")
-
-        newHomePageResponse(
-            request.name,
-            items,
-            hasNext = items.isNotEmpty()
-        )
-
+        parseHtmlCards(doc)
     } catch (e: Exception) {
         println("REBAHIN ERROR: ${e.message}")
-
-        newHomePageResponse(
-            request.name,
-            emptyList(),
-            hasNext = false
-        )
+        emptyList()
     }
+
+    println("REBAHIN FILMS: ${items.size}")
+    return newHomePageResponse(
+        request.name,
+        items,
+        hasNext = items.isNotEmpty()
+    )
 }
+
 
         val items = parseHtmlCards(doc)
 
