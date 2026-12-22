@@ -96,49 +96,76 @@ override suspend fun getMainPage(
             lower.endsWith("/series/")
     }
 
-    private fun parseHtmlCards(doc: org.jsoup.nodes.Document): List<SearchResponse> {
-        val candidates = doc.select(
-            "article, .movie-item, .film-item, .item, .card, .ml-item"
-        ).ifEmpty {
-            doc.select("a[href*=/movies/], a[href*=/tv/], a[href*=/series/]")
+    
+private fun parseHtmlCards(
+    doc: org.jsoup.nodes.Document
+): List<SearchResponse> {
+
+    val results = mutableListOf<SearchResponse>()
+    val seen = mutableSetOf<String>()
+
+    // Cari tautan film berdasarkan pola URL Rebahin
+    val anchors = doc.select("a[href]")
+
+    for (a in anchors) {
+        val href = a.attr("abs:href")
+            .ifBlank { fixUrl(a.attr("href")) }
+            .trim()
+            .substringBefore("#")
+
+        if (!href.startsWith(mainUrl, true)) continue
+
+        val path = href.substringAfter(mainUrl)
+            .trim('/')
+
+        // URL film menggunakan pola nonton-...
+        if (!path.startsWith("nonton-", true)) continue
+        if (!seen.add(href)) continue
+
+        val card = a.parent()
+
+        val img = a.selectFirst("img")
+            ?: card.selectFirst("img")
+            ?: card.parent()?.selectFirst("img")
+
+        val poster = listOf(
+            img?.attr("data-src"),
+            img?.attr("data-lazy-src"),
+            img?.attr("data-original"),
+            img?.attr("src"),
+            a.attr("data-poster")
+        ).firstOrNull {
+            !it.isNullOrBlank() &&
+            !it.startsWith("data:image")
         }
 
-        val results = mutableListOf<SearchResponse>()
-        val seenUrls = HashSet<String>()
+        val title = listOf(
+            a.attr("title"),
+            img?.attr("alt"),
+            a.selectFirst("h2, h3, h4, .title")?.text(),
+            card.text()
+        ).firstOrNull {
+            !it.isNullOrBlank()
+        }?.trim()
 
-        for (el in candidates) {
-            val anchor = if (el.tagName() == "a") el else el.selectFirst("a[href]") ?: continue
-            val href = anchor.attr("abs:href").ifBlank { fixUrl(anchor.attr("href")) }
-            if (href.isBlank() || isNonContentUrl(href) || !seenUrls.add(href)) continue
+        if (title.isNullOrBlank()) continue
 
-            val img = el.selectFirst("img")
-            val poster = img?.attr("data-src")?.ifBlank { null }
-                ?: img?.attr("data-lazy-src")?.ifBlank { null }
-                ?: img?.attr("data-original")?.ifBlank { null }
-                ?: img?.attr("src")?.ifBlank { null }
-                ?: anchor.attr("data-poster").ifBlank { null }
-
-            val title = el.selectFirst("h2, h3, .title, .entry-title, .film-name")?.text()?.trim()?.ifBlank { null }
-                ?: img?.attr("alt")?.trim()?.ifBlank { null }
-                ?: anchor.attr("title").trim().ifBlank { null }
-                ?: continue
-
-            val isTv = href.contains("/tv/", ignoreCase = true) ||
-                href.contains("/series/", ignoreCase = true)
-
-            val item = if (isTv) {
-                newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
-                    posterUrl = poster?.let { fixUrl(it) }
-                }
-            } else {
-                newMovieSearchResponse(title, href, TvType.Movie) {
-                    posterUrl = poster?.let { fixUrl(it) }
-                }
-            }
-            results.add(item)
+        val item = newMovieSearchResponse(
+            title,
+            href,
+            TvType.Movie
+        ) {
+            posterUrl = poster?.let { fixUrl(it) }
         }
-        return results
+
+        results.add(item)
     }
+
+    println("Rebahin: ditemukan ${results.size} film")
+
+    return results
+}
+
 
     override suspend fun search(query: String): List<SearchResponse> {
         return try {
