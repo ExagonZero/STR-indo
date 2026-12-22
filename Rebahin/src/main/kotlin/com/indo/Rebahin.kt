@@ -21,23 +21,67 @@ class Rebahin : MainAPI() {
         "tv" to "TV Series"
     )
 
-    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val base = if (request.data.isBlank()) mainUrl else "$mainUrl/${request.data.trim('/')}"
-        val targetUrl = if (page <= 1) base else "$base/page/$page"
+    
+override suspend fun getMainPage(
+    page: Int,
+    request: MainPageRequest
+): HomePageResponse {
 
-        val items = try {
-            val resp = app.get(targetUrl, referer = "$mainUrl/")
-            val doc = resp.document
-            val parsed = parseHtmlCards(doc)
-            println("RebahinHtml [${request.name}] url=$targetUrl links=${doc.select("a[href]").size} imgs=${doc.select("img").size} parsed=${parsed.size}")
-            parsed
-        } catch (e: Throwable) {
-            println("RebahinHtml [${request.name}] ERR: ${e.javaClass.simpleName}: ${e.message}")
-            emptyList()
+    val base = if (request.data.isBlank()) {
+        mainUrl
+    } else {
+        "$mainUrl/${request.data.trim('/')}"
+    }
+
+    val targetUrl = if (page <= 1) {
+        base
+    } else {
+        "$base/page/$page"
+    }
+
+    return try {
+        val response = app.get(
+            targetUrl,
+            referer = "$mainUrl/"
+        )
+
+        val doc = response.document
+        val html = response.text
+
+        println("========== REBAHIN DEBUG ==========")
+        println("URL: $targetUrl")
+        println("HTTP: ${response.code}")
+        println("TITLE: ${doc.title()}")
+        println("HTML LENGTH: ${html.length}")
+        println("BODY: ${doc.body()?.text()?.take(1500)}")
+        println("TOTAL LINKS: ${doc.select("a[href]").size}")
+
+        doc.select("a[href]").take(30).forEach {
+            println("LINK: ${it.attr("abs:href")} TITLE: ${it.text()}")
         }
 
-        return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
+        val items = parseHtmlCards(doc)
+
+        println("FILM FOUND: ${items.size}")
+        println("===================================")
+
+        newHomePageResponse(
+            request.name,
+            items,
+            hasNext = items.isNotEmpty()
+        )
+
+    } catch (e: Exception) {
+        println("REBAHIN ERROR: ${e.message}")
+
+        newHomePageResponse(
+            request.name,
+            emptyList(),
+            hasNext = false
+        )
     }
+}
+
 
     private fun isNonContentUrl(href: String): Boolean {
         val lower = href.lowercase()
