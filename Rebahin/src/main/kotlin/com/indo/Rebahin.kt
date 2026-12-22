@@ -80,72 +80,76 @@ class Rebahin : MainAPI() {
     // PARSE DAFTAR FILM
     // ==============================
 
-    private fun parseHtmlCards(
-        doc: org.jsoup.nodes.Document
-    ): List<SearchResponse> {
+    
+private fun parseHtmlCards(
+    doc: org.jsoup.nodes.Document
+): List<SearchResponse> {
 
-        val results = mutableListOf<SearchResponse>()
-        val seen = mutableSetOf<String>()
+    val results = mutableListOf<SearchResponse>()
+    val seen = mutableSetOf<String>()
 
-        val anchors = doc.select("a[href]")
+    for (a in doc.select("a[href]")) {
 
-        for (a in anchors) {
+        val href = a.attr("abs:href")
+            .ifBlank { fixUrl(a.attr("href")) }
+            .trim()
+            .substringBefore("#")
+            .substringBefore("?")
 
-            val href = a.attr("abs:href")
-                .ifBlank { fixUrl(a.attr("href")) }
-                .trim()
-                .substringBefore("#")
+        if (!href.startsWith(mainUrl, true)) continue
 
-            if (!href.startsWith(mainUrl, true)) continue
+        val path = href.substringAfter(mainUrl).trim('/')
 
-            val path = href.substringAfter(mainUrl).trim('/')
+        val isMovie = path.startsWith("nonton-", true)
+        val isSeries = path.startsWith("series/", true)
 
-            if (!path.startsWith("nonton-", true)) continue
-            if (!seen.add(href)) continue
+        if (!isMovie && !isSeries) continue
+        if (!seen.add(href)) continue
 
-            val card = a.parent()
+        val card = a.parent()
+        val img = a.selectFirst("img")
+            ?: card?.selectFirst("img")
+            ?: card?.parent()?.selectFirst("img")
 
-            val img = a.selectFirst("img")
-                ?: card?.selectFirst("img")
-                ?: card?.parent()?.selectFirst("img")
+        val poster = listOf(
+            img?.attr("data-src"),
+            img?.attr("data-lazy-src"),
+            img?.attr("data-original"),
+            img?.attr("src"),
+            a.attr("data-poster")
+        ).firstOrNull {
+            !it.isNullOrBlank() &&
+                !it.startsWith("data:image")
+        }
 
-            val poster = listOf(
-                img?.attr("data-src"),
-                img?.attr("data-lazy-src"),
-                img?.attr("data-original"),
-                img?.attr("src"),
-                a.attr("data-poster")
-            ).firstOrNull {
-                !it.isNullOrBlank() &&
-                    !it.startsWith("data:image")
-            }
+        val title = listOf(
+            a.attr("title"),
+            img?.attr("alt"),
+            a.selectFirst("h2, h3, h4, .title")?.text(),
+            a.text(),
+            card?.text()
+        ).firstOrNull {
+            !it.isNullOrBlank()
+        }?.trim()
 
-            val title = listOf(
-                a.attr("title"),
-                img?.attr("alt"),
-                a.selectFirst("h2, h3, h4, .title")?.text(),
-                card?.text()
-            ).firstOrNull {
-                !it.isNullOrBlank()
-            }?.trim()
+        if (title.isNullOrBlank()) continue
 
-            if (title.isNullOrBlank()) continue
-
-            val item = newMovieSearchResponse(
+        results.add(
+            newMovieSearchResponse(
                 title,
                 href,
-                TvType.Movie
+                if (isSeries) TvType.TvSeries else TvType.Movie
             ) {
                 posterUrl = poster?.let { fixUrl(it) }
             }
-
-            results.add(item)
-        }
-
-        println("REBAHIN FOUND: ${results.size}")
-
-        return results
+        )
     }
+
+    println("REBAHIN FOUND: ${results.size}")
+
+    return results
+}
+
 
     // ==============================
     // PENCARIAN
