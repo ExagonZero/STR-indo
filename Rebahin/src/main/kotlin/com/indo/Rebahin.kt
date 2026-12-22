@@ -95,127 +95,89 @@ private fun parseHtmlCards(
     val results = mutableListOf<SearchResponse>()
     val seen = mutableSetOf<String>()
 
-    val excludedPaths = setOf(
-        "",
-        "movies",
-        "movie",
-        "tv",
-        "series",
-        "genre",
-        "country",
-        "year",
-        "category",
-        "tag",
-        "search",
-        "page"
-    )
-
+    // Fokus pada tautan halaman film
     val anchors = doc.select(
-        "article a[href], " +
-        ".item a[href], " +
-        ".movie a[href], " +
-        ".film a[href], " +
-        ".poster a[href], " +
-        ".ml-item a[href], " +
-        ".thumbnail a[href], " +
-        ".card a[href], " +
-        "a[href]"
+        "a[href*=nonton-], " +
+        "a[href*=/series/], " +
+        "a[href*=/tv/]"
     )
 
     for (a in anchors) {
 
         try {
 
-            val href = a.attr("abs:href")
-                .ifBlank {
-                    fixUrl(a.attr("href"))
-                }
-                .trim()
+            val rawHref = a.attr("href").trim()
+
+            if (rawHref.isBlank()) continue
+
+            val href = fixUrl(rawHref)
                 .substringBefore("#")
                 .substringBefore("?")
-
-            if (!href.startsWith(mainUrl, true)) continue
-
-            val path = href
-                .substringAfter(mainUrl)
-                .trim('/')
-
-            if (path.isBlank()) continue
-
-            val firstPath = path
-                .substringBefore("/")
-                .lowercase()
-
-            if (firstPath in excludedPaths) continue
+                .trim()
 
             if (
-                path.startsWith("page/", true) ||
-                path.startsWith("wp-", true)
+                !href.contains("nonton-", true) &&
+                !href.contains("/series/", true) &&
+                !href.contains("/tv/", true)
             ) continue
 
             if (!seen.add(href)) continue
 
-            // Cari gambar poster
-            val card = a.parent()
-                ?.parent()
-                ?: a.parent()
+            // Cari wadah kartu film
+            val containers = listOfNotNull(
+                a,
+                a.parent(),
+                a.parent()?.parent(),
+                a.parent()?.parent()?.parent()
+            )
 
+            val card = containers.firstOrNull {
+                it.selectFirst("img") != null
+            } ?: a.parent()
+
+            // Cari poster
             val img = a.selectFirst("img")
-                ?: a.parent()?.selectFirst("img")
                 ?: card?.selectFirst("img")
-                ?: a.parent()?.parent()
-                    ?.selectFirst("img")
 
-            // Ambil URL poster
-            val posterCandidates = listOf(
+            val poster = listOf(
                 img?.attr("data-lazy-src"),
                 img?.attr("data-src"),
                 img?.attr("data-original"),
                 img?.attr("data-thumb"),
                 img?.attr("src"),
                 a.attr("data-poster")
-            )
+            ).firstOrNull {
+                !it.isNullOrBlank() &&
+                !it.startsWith("data:image")
+            }?.let {
+                fixUrl(it)
+            }
 
-            val poster = posterCandidates
-                .firstOrNull {
-                    !it.isNullOrBlank() &&
-                    !it.startsWith("data:image")
-                }
-                ?.let {
-                    fixUrl(it)
-                }
-
-            // Cari judul film
+            // Ambil judul
             val title = listOf(
-                a.attr("title"),
                 img?.attr("alt"),
-                a.selectFirst(
-                    "h1, h2, h3, h4, .title, .tt"
-                )?.text(),
+                a.attr("title"),
                 card?.selectFirst(
+                    ".title, .tt, h2, h3, h4"
+                )?.text(),
+                a.selectFirst(
                     ".title, .tt, h2, h3, h4"
                 )?.text(),
                 a.text(),
                 card?.text()
-            )
-                .firstOrNull {
-                    !it.isNullOrBlank()
-                }
-                ?.replace(Regex("\\s+"), " ")
+            ).firstOrNull {
+                !it.isNullOrBlank()
+            }?.replace(Regex("\\s+"), " ")
                 ?.trim()
                 ?.takeIf {
-                    it.length >= 2 &&
-                    it.length <= 180
+                    it.length in 2..180
                 }
 
             if (title.isNullOrBlank()) continue
 
-            // Tentukan jenis konten
             val isSeries =
-                path.contains("/series/", true) ||
-                path.contains("/tv/", true) ||
-                path.contains("/drama/", true) ||
-                title.contains("episode", true)
+                href.contains("/series/", true) ||
+                href.contains("/tv/", true)
 
             results.add(
                 newMovieSearchResponse(
@@ -232,17 +194,19 @@ private fun parseHtmlCards(
             )
 
         } catch (e: Exception) {
+
             println(
-                "REBAHIN PARSE ITEM ERROR: ${e.message}"
+                "REBAHIN ITEM ERROR: ${e.message}"
             )
         }
     }
 
-    println("REBAHIN TOTAL LINKS: ${anchors.size}")
-    println("REBAHIN FOUND FILMS: ${results.size}")
+    println("REBAHIN CATALOG LINKS: ${anchors.size}")
+    println("REBAHIN FILMS FOUND: ${results.size}")
 
     return results
 }
+
 
 
 
