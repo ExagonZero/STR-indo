@@ -46,41 +46,51 @@ class Rebahin : MainAPI() {
             base
         } else {
             "$base/page/$page"
-        }
+        }30
 
         val items = try {
-            val response = app.get(
-                targetUrl,
-                referer = "$mainUrl/"
-            )
+        
+val items = try {
 
-            val doc = response.document
+    val response = app.get(
+        targetUrl,
+        referer = "$mainUrl/",
+        timeout = 30
+    )
 
-            println("REBAHIN TITLE: ${doc.title()}")
-            println("REBAHIN IMAGES: ${doc.select("img").size}")
-            println("REBAHIN LINKS: ${doc.select("a[href]").size}")
+    val doc = response.document
 
-            parseHtmlCards(doc)
+    println("REBAHIN URL: $targetUrl")
+    println("REBAHIN STATUS: ${response.code}")
+    println("REBAHIN TITLE: ${doc.title()}")
+    println("REBAHIN HTML SIZE: ${response.text.length}")
+    println("REBAHIN IMAGES: ${doc.select("img").size}")
+    println("REBAHIN LINKS: ${doc.select("a[href]").size}")
 
-        } catch (e: Exception) {
-            println("REBAHIN ERROR: ${e.message}")
-            emptyList()
-        }
+    parseHtmlCards(doc)
 
-        println("REBAHIN FILMS: ${items.size}")
+} catch (e: Exception) {
 
-        return newHomePageResponse(
-            request.name,
-            items,
-            hasNext = items.isNotEmpty()
-        )
-    }
+    println("REBAHIN ERROR: ${e.message}")
+
+    emptyList()
+}
+
+println("REBAHIN FILMS: ${items.size}")
+
+return newHomePageResponse(
+    request.name,
+    items,
+    hasNext = items.isNotEmpty()
+)
+
 
     // ==============================
     // PARSE DAFTAR FILM
     // ==============================
 
     
+
 private fun parseHtmlCards(
     doc: org.jsoup.nodes.Document
 ): List<SearchResponse> {
@@ -88,67 +98,155 @@ private fun parseHtmlCards(
     val results = mutableListOf<SearchResponse>()
     val seen = mutableSetOf<String>()
 
-    for (a in doc.select("a[href]")) {
+    val excludedPaths = setOf(
+        "",
+        "movies",
+        "movie",
+        "tv",
+        "series",
+        "genre",
+        "country",
+        "year",
+        "category",
+        "tag",
+        "search",
+        "page"
+    )
 
-        val href = a.attr("abs:href")
-            .ifBlank { fixUrl(a.attr("href")) }
-            .trim()
-            .substringBefore("#")
-            .substringBefore("?")
+    val anchors = doc.select(
+        "article a[href], " +
+        ".item a[href], " +
+        ".movie a[href], " +
+        ".film a[href], " +
+        ".poster a[href], " +
+        ".ml-item a[href], " +
+        ".thumbnail a[href], " +
+        ".card a[href], " +
+        "a[href]"
+    )
 
-        if (!href.startsWith(mainUrl, true)) continue
+    for (a in anchors) {
 
-        val path = href.substringAfter(mainUrl).trim('/')
+        try {
 
-        val isMovie = path.startsWith("nonton-", true)
-        val isSeries = path.startsWith("series/", true)
+            val href = a.attr("abs:href")
+                .ifBlank {
+                    fixUrl(a.attr("href"))
+                }
+                .trim()
+                .substringBefore("#")
+                .substringBefore("?")
 
-        if (!isMovie && !isSeries) continue
-        if (!seen.add(href)) continue
+            if (!href.startsWith(mainUrl, true)) continue
 
-        val card = a.parent()
-        val img = a.selectFirst("img")
-            ?: card?.selectFirst("img")
-            ?: card?.parent()?.selectFirst("img")
+            val path = href
+                .substringAfter(mainUrl)
+                .trim('/')
 
-        val poster = listOf(
-            img?.attr("data-src"),
-            img?.attr("data-lazy-src"),
-            img?.attr("data-original"),
-            img?.attr("src"),
-            a.attr("data-poster")
-        ).firstOrNull {
-            !it.isNullOrBlank() &&
-                !it.startsWith("data:image")
+            if (path.isBlank()) continue
+
+            val firstPath = path
+                .substringBefore("/")
+                .lowercase()
+
+            if (firstPath in excludedPaths) continue
+
+            if (
+                path.startsWith("page/", true) ||
+                path.startsWith("wp-", true)
+            ) continue
+
+            if (!seen.add(href)) continue
+
+            // Cari gambar poster
+            val card = a.parent()
+                ?.parent()
+                ?: a.parent()
+
+            val img = a.selectFirst("img")
+                ?: a.parent()?.selectFirst("img")
+                ?: card?.selectFirst("img")
+                ?: a.parent()?.parent()
+                    ?.selectFirst("img")
+
+            // Ambil URL poster
+            val posterCandidates = listOf(
+                img?.attr("data-lazy-src"),
+                img?.attr("data-src"),
+                img?.attr("data-original"),
+                img?.attr("data-thumb"),
+                img?.attr("src"),
+                a.attr("data-poster")
+            )
+
+            val poster = posterCandidates
+                .firstOrNull {
+                    !it.isNullOrBlank() &&
+                    !it.startsWith("data:image")
+                }
+                ?.let {
+                    fixUrl(it)
+                }
+
+            // Cari judul film
+            val title = listOf(
+                a.attr("title"),
+                img?.attr("alt"),
+                a.selectFirst(
+                    "h1, h2, h3, h4, .title, .tt"
+                )?.text(),
+                card?.selectFirst(
+                    ".title, .tt, h2, h3, h4"
+                )?.text(),
+                a.text(),
+                card?.text()
+            )
+                .firstOrNull {
+                    !it.isNullOrBlank()
+                }
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                ?.takeIf {
+                    it.length >= 2 &&
+                    it.length <= 180
+                }
+
+            if (title.isNullOrBlank()) continue
+
+            // Tentukan jenis konten
+            val isSeries =
+                path.contains("/series/", true) ||
+                path.contains("/tv/", true) ||
+                path.contains("/drama/", true) ||
+                title.contains("episode", true)
+
+            results.add(
+                newMovieSearchResponse(
+                    title,
+                    href,
+                    if (isSeries) {
+                        TvType.TvSeries
+                    } else {
+                        TvType.Movie
+                    }
+                ) {
+                    posterUrl = poster
+                }
+            )
+
+        } catch (e: Exception) {
+            println(
+                "REBAHIN PARSE ITEM ERROR: ${e.message}"
+            )
         }
-
-        val title = listOf(
-            a.attr("title"),
-            img?.attr("alt"),
-            a.selectFirst("h2, h3, h4, .title")?.text(),
-            a.text(),
-            card?.text()
-        ).firstOrNull {
-            !it.isNullOrBlank()
-        }?.trim()
-
-        if (title.isNullOrBlank()) continue
-
-        results.add(
-            newMovieSearchResponse(
-                title,
-                href,
-                if (isSeries) TvType.TvSeries else TvType.Movie
-            ) {
-                posterUrl = poster?.let { fixUrl(it) }
-            }
-        )
     }
 
-    println("REBAHIN FOUND: ${results.size}")
+    println("REBAHIN TOTAL LINKS: ${anchors.size}")
+    println("REBAHIN FOUND FILMS: ${results.size}")
 
     return results
 }
+
 
 
     // ==============================
