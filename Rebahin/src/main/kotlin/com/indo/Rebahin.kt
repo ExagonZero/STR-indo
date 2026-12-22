@@ -22,7 +22,7 @@ class Rebahin : MainAPI() {
     )
 
     override val mainPage = mainPageOf(
-    "nonton-drama" to "Home"
+    "" to "Home"
 )
     // ==============================
     // HALAMAN UTAMA
