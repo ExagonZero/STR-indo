@@ -292,31 +292,30 @@ class Nimegami : MainAPI() {
             .distinct()
 
         // EPISODES
-        val episodes = mutableListOf<Episode>()
+val episodes = mutableListOf<Episode>()
 
-        val episodeNumbers = doc.select("a[href]")
-            .mapNotNull { element ->
+val episodeNumbers = doc.select("a[href]")
+    .mapNotNull { element ->
+        Regex("""/download/(\d+)/""")
+            .find(element.attr("href"))
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+    }
+    .distinct()
+    .sorted()
 
-                Regex("""/download/(\d+)/""")
-                    .find(element.attr("href"))
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.toIntOrNull()
-            }
-            .distinct()
-            .sorted()
+episodeNumbers.forEach { number ->
 
-        episodeNumbers.forEach { number ->
-
-            episodes.add(
-                newEpisode("$url#episode_$number") {
-                    name = "Episode $number"
-                    episode = number
-                }
-            )
+    episodes.add(
+        newEpisode("$url#episode_$number") {
+            name = "Episode $number"
+            episode = number
         }
+    )
+}
 
-        val sortedEpisodes = episodes
+val sortedEpisodes = episodes
 
         // DETECT MOVIE
         val pageText = doc.text()
@@ -360,30 +359,30 @@ class Nimegami : MainAPI() {
     }
 
     // VIDEO LINKS
-    override suspend fun loadLinks(
-        data: String,
-        isCasting: Boolean,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
+    
+override suspend fun loadLinks(
+    data: String,
+    isCasting: Boolean,
+    subtitleCallback: (SubtitleFile) -> Unit,
+    callback: (ExtractorLink) -> Unit
+): Boolean {
 
-        val episodeNumber = Regex(
-            """#episode_(\d+)"""
-        )
-            .find(data)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-            ?: return false
+    val episodeNumber = Regex(
+        """#episode_(\d+)"""
+    )
+        .find(data)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.toIntOrNull()
+        ?: return false
 
-        val pageUrl = data.substringBefore("#")
+    val pageUrl = data.substringBefore("#")
 
-        val doc = nimegamiHttp.get(pageUrl).document
+    val doc = nimegamiHttp.get(pageUrl).document
 
-        // FIND DOWNLOAD LINKS
-        val serverLinks = doc.select(
-            "a[href*='/download/']"
-        ).mapNotNull { element ->
+    // Cari link download berdasarkan episode
+    val serverLinks = doc.select("a[href*='/download/']")
+        .mapNotNull { element ->
 
             val href = fixUrlNull(
                 element.attr("href")
@@ -391,8 +390,7 @@ class Nimegami : MainAPI() {
 
             val match = Regex(
                 """/download/(\d+)/(\d+p)/"""
-            ).find(href)
-                ?: return@mapNotNull null
+            ).find(href) ?: return@mapNotNull null
 
             val number = match.groupValues[1].toIntOrNull()
                 ?: return@mapNotNull null
@@ -403,105 +401,96 @@ class Nimegami : MainAPI() {
 
             val quality = match.groupValues[2]
 
-            Pair(href, quality)
-
-        }.sortedByDescending {
-            it.second.removeSuffix("p")
-                .toIntOrNull() ?: 0
+            Triple(href, quality, element.text())
         }
+        .sortedByDescending { it.second.removeSuffix("p").toIntOrNull() ?: 0 }
 
-        if (serverLinks.isEmpty()) return false
+    if (serverLinks.isEmpty()) return false
 
-        var found = false
+    var found = false
 
-        // PROCESS PLAYER
-        for ((serverUrl, quality) in serverLinks) {
+    for ((serverUrl, quality, serverName) in serverLinks) {
 
-            try {
+        try {
 
-                val response = nimegamiHttp.get(serverUrl)
+            // Buka endpoint download untuk mendapatkan player
+            val response = nimegamiHttp.get(serverUrl)
 
-                val resolvedUrl = response.url
-                val playerDoc = response.document
+            val resolvedUrl = response.url
+            val playerDoc = response.document
 
-                val candidates = linkedSetOf<String>()
+            val candidates = linkedSetOf<String>()
 
-                // REDIRECT URL
-                if (
-                    resolvedUrl.isNotBlank() &&
-                    !resolvedUrl.contains("nimegami.id")
-                ) {
-                    candidates.add(resolvedUrl)
-                }
-
-                // IFRAME
-                playerDoc.select(
-                    "iframe[src], iframe[data-src]"
-                ).forEach { iframe ->
-
-                    val src = iframe.attr("src")
-                        .ifBlank {
-                            iframe.attr("data-src")
-                        }
-
-                    fixUrlNull(src)?.let {
-                        candidates.add(it)
-                    }
-                }
-
-                // VIDEO SOURCE
-                playerDoc.select(
-                    "video source[src], video[src]"
-                ).forEach { video ->
-
-                    fixUrlNull(
-                        video.attr("src")
-                    )?.let {
-                        candidates.add(it)
-                    }
-                }
-
-                // DATA SOURCE
-                playerDoc.select(
-                    "[data-src], [data-url]"
-                ).forEach { element ->
-
-                    val src = element.attr("data-src")
-                        .ifBlank {
-                            element.attr("data-url")
-                        }
-
-                    fixUrlNull(src)?.let {
-                        candidates.add(it)
-                    }
-                }
-
-                // EXTRACTOR
-                for (candidate in candidates) {
-
-                    try {
-
-                        val loaded = loadExtractor(
-                            candidate,
-                            serverUrl,
-                            subtitleCallback,
-                            callback
-                        )
-
-                        if (loaded) {
-                            found = true
-                        }
-
-                    } catch (_: Exception) {
-                        continue
-                    }
-                }
-
-            } catch (_: Exception) {
-                continue
+            // URL hasil redirect
+            if (
+                resolvedUrl.isNotBlank() &&
+                !resolvedUrl.contains("nimegami.id")
+            ) {
+                candidates.add(resolvedUrl)
             }
-        }
 
-        return found
+            // IFRAME PLAYER
+            playerDoc.select(
+                "iframe[src], iframe[data-src]"
+            ).forEach { iframe ->
+
+                val src = iframe.attr("src")
+                    .ifBlank { iframe.attr("data-src") }
+
+                fixUrlNull(src)?.let {
+                    candidates.add(it)
+                }
+            }
+
+            // VIDEO SOURCE
+            playerDoc.select(
+                "video source[src], video[src]"
+            ).forEach { video ->
+
+                fixUrlNull(video.attr("src"))?.let {
+                    candidates.add(it)
+                }
+            }
+
+            // DATA PLAYER
+            playerDoc.select(
+                "[data-src], [data-url]"
+            ).forEach { element ->
+
+                val src = element.attr("data-src")
+                    .ifBlank { element.attr("data-url") }
+
+                fixUrlNull(src)?.let {
+                    candidates.add(it)
+                }
+            }
+
+            // EKSTRAKTOR
+            for (candidate in candidates) {
+
+                try {
+
+                    val loaded = loadExtractor(
+                        candidate,
+                        serverUrl,
+                        subtitleCallback,
+                        callback
+                    )
+
+                    if (loaded) {
+                        found = true
+                    }
+
+                } catch (_: Exception) {
+                    continue
+                }
+            }
+
+        } catch (_: Exception) {
+            continue
+        }
     }
+
+    return found
 }
+
