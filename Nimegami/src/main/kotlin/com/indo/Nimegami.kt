@@ -42,7 +42,7 @@ class Nimegami : MainAPI() {
 
     // KATALOG
     override val mainPage = mainPageOf(
-        "$mainUrl/anime/?sort=updated" to "Terbaru",
+        "$mainUrl/anime/" to "Terbaru",
         "$mainUrl/anime/" to "Anime",
         "$mainUrl/movie/" to "Movie"
     )
@@ -172,7 +172,7 @@ override suspend fun getMainPage(
             "$mainUrl/movie/?page=$page"
 
         else ->
-            "$mainUrl/anime/?sort=updated&page=$page"
+            "$mainUrl/anime/?page=$page"
     }
 
     val doc = nimegamiHttp.get(targetUrl).document
