@@ -42,10 +42,10 @@ class Nimegami : MainAPI() {
 
     // KATALOG
     override val mainPage = mainPageOf(
-        "$mainUrl/anime/" to "Terbaru",
-        "$mainUrl/anime/" to "Anime",
-        "$mainUrl/movie/" to "Movie"
-    )
+    "$mainUrl/anime/?sort=updated" to "Terbaru",
+    "$mainUrl/anime/" to "Anime",
+    "$mainUrl/movie/" to "Movie"
+)
 
     // IMAGE
     private fun getImage(element: Element): String? {
@@ -171,80 +171,29 @@ override suspend fun getMainPage(
         request.data.contains("/movie/") ->
             "$mainUrl/movie/?page=$page"
 
+        request.name == "Terbaru" ->
+            "$mainUrl/anime/?sort=updated&page=$page"
+
         else ->
             "$mainUrl/anime/?page=$page"
     }
 
     val doc = nimegamiHttp.get(targetUrl).document
-    val html = doc.html()
 
-    val debugResults = mutableListOf<SearchResponse>()
+    val results = parseAnimeCards(doc)
 
-    fun addDebug(label: String) {
-        debugResults.add(
-            newAnimeSearchResponse(
-                label,
-                targetUrl,
-                TvType.Anime
-            )
-        )
-    }
-
-    addDebug("HTML LENGTH: ${html.length}")
-    addDebug("SCRIPT COUNT: ${doc.select("script").size}")
-
-    // Periksa isi script
-    var matched = 0
-
-    doc.select("script").forEachIndexed { index, script ->
-
-        if (matched >= 5) return@forEachIndexed
-
-        val content = script.html()
-
-        val keywords = listOf(
-            "anime",
-            "poster",
-            "episode",
-            "updated",
-            "title"
-        )
-
-        val found = keywords.firstOrNull {
-            content.contains(it, ignoreCase = true)
-        }
-
-        if (found != null) {
-
-            val position = content.indexOf(
-                found,
-                ignoreCase = true
-            )
-
-            val start = maxOf(0, position - 20)
-            val end = minOf(content.length, position + 45)
-
-            val snippet = content.substring(start, end)
-
-            addDebug("SCRIPT $index PART 1: ${snippet.take(20)}")
-addDebug("SCRIPT $index PART 2: ${snippet.drop(20).take(20)}")
-addDebug("SCRIPT $index PART 3: ${snippet.drop(40).take(20)}")
-addDebug("SCRIPT $index PART 4: ${snippet.drop(60).take(20)}")
-
-            matched++
-        }
-    }
-
-    addDebug("MATCHED SCRIPTS: $matched")
+    val hasNext = doc.selectFirst(
+        "a.page-arrow[aria-label=Halaman berikutnya]"
+    ) != null
 
     return newHomePageResponse(
         listOf(
             HomePageList(
                 request.name,
-                debugResults
+                results
             )
         ),
-        false
+        hasNext
     )
 }
 
