@@ -299,11 +299,11 @@ override suspend fun getMainPage(
             }
 
             episodes.add(
-                newEpisode(episodeUrl) {
-                    name = "Episode $number"
-                    episode = number
-                }
-            )
+               newEpisode("$url#episode_$number") {
+               name = "Episode $number"
+           episode = number
+        }
+           )
         }
 
         val sortedEpisodes = episodes.sortedBy {
@@ -355,7 +355,15 @@ override suspend fun getMainPage(
         callback: (ExtractorLink) -> Unit
     ): Boolean {
 
-        val doc = nimegamiHttp.get(data).document
+        val episodeNumber = Regex("""#episode_(\d+)""")
+    .find(data)
+    ?.groupValues
+    ?.getOrNull(1)
+    ?.toIntOrNull()
+    ?: return false
+
+val pageUrl = data.substringBefore("#")
+val doc = nimegamiHttp.get(pageUrl).document
 
         val candidates = linkedSetOf<String>()
 
