@@ -106,62 +106,98 @@ class Nimegami : MainAPI() {
     }
 
     // PARSE ALL CARDS
-    private fun parseAnimeCards(doc: Document): List<SearchResponse> {
+    
+private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
     val results = mutableListOf<SearchResponse>()
 
-    doc.select("a[href]:has(img)").forEach { anchor ->
+    doc.select("article.anime-card > a.poster-link").forEach { link ->
 
-        val result = anchor.toAnimeResult()
+        val href = fixUrlNull(link.attr("href"))
             ?: return@forEach
 
-        results.add(result)
+        if (!href.startsWith("$mainUrl/")) return@forEach
+
+        val image = link.selectFirst("img")
+
+        val title = image?.attr("alt")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: link.attr("aria-label")
+                .removePrefix("Lihat ")
+                .trim()
+
+        if (title.isBlank()) return@forEach
+
+        val posterRaw = image?.let {
+            it.attr("srcset")
+                .substringBefore(",")
+                .substringBefore(" ")
+                .ifBlank { it.attr("src") }
+                .ifBlank { it.attr("data-src") }
+        }.orEmpty()
+
+        val poster = fixUrlNull(posterRaw)
+
+        results.add(
+            newAnimeSearchResponse(
+                title,
+                href,
+                TvType.Anime
+            ) {
+                this.posterUrl = poster
+            }
+        )
     }
 
     return results.distinctBy { it.url }
 }
 
+
     // HOME / CATALOG
-    override suspend fun getMainPage(
-        page: Int,
-        request: MainPageRequest
-    ): HomePageResponse {
+    
+override suspend fun getMainPage(
+    page: Int,
+    request: MainPageRequest
+): HomePageResponse {
 
-        val targetUrl = when {
+    val base = request.data
 
-            request.data == "$mainUrl/" -> {
-                if (page <= 1) {
-                    "$mainUrl/"
-                } else {
-                    "$mainUrl/anime/?page=$page&sort=updated"
-                }
-            }
+    val targetUrl = when {
+        base.contains("/movie/") ->
+            "$mainUrl/movie/?page=$page"
 
-            request.data.contains("/anime/") -> {
-                "$mainUrl/anime/?page=$page&sort=updated"
-            }
+        base.contains("/anime/") ->
+            "$mainUrl/anime/?sort=updated&page=$page"
 
-            request.data.contains("/movie/") -> {
-                "$mainUrl/movie/?page=$page"
-            }
-
-            else -> request.data
-        }
-
-        val doc = app.get(targetUrl).document
-
-        val results = parseAnimeCards(doc)
-
-        return newHomePageResponse(
-            list = listOf(
-                HomePageList(
-                    request.name,
-                    results
-                )
-            ),
-            hasNext = results.isNotEmpty()
-        )
+        else ->
+            "$mainUrl/anime/?sort=updated&page=$page"
     }
+
+    val doc = app.get(
+        targetUrl,
+        headers = mapOf(
+            "Accept-Encoding" to "gzip"
+        )
+    ).document
+
+    val results = parseAnimeCards(doc)
+
+    val hasNext = doc.selectFirst(
+        "a.page-arrow[aria-label=Halaman berikutnya]"
+    ) != null
+
+    return newHomePageResponse(
+        listOf(
+            HomePageList(
+                request.name,
+                results
+            )
+        ),
+        hasNext
+    )
+}
+
 
     // SEARCH
     override suspend fun search(
