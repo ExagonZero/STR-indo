@@ -161,82 +161,75 @@ class Nimegami : MainAPI() {
     }
 
     // HOME / CATALOG
-    override suspend fun getMainPage(
-        page: Int,
-        request: MainPageRequest
-    ): HomePageResponse {
+    
+override suspend fun getMainPage(
+    page: Int,
+    request: MainPageRequest
+): HomePageResponse {
 
-        val targetUrl = when {
-            request.data.contains("/movie/") ->
-                "$mainUrl/movie/?page=$page"
+    val targetUrl = when {
+        request.data.contains("/movie/") ->
+            "$mainUrl/movie/?page=$page"
 
-            else ->
-                "$mainUrl/anime/?sort=updated&page=$page"
-        }
-
-        val doc = nimegamiHttp.get(targetUrl).document
-
-        val debugResults = mutableListOf<SearchResponse>()
-
-debugResults.add(
-    newAnimeSearchResponse(
-        "DEBUG TITLE: ${doc.title()}",
-        targetUrl,
-        TvType.Anime
-    )
-)
-
-debugResults.add(
-    newAnimeSearchResponse(
-        "DEBUG LINKS: ${doc.select("a[href]").size}",
-        targetUrl,
-        TvType.Anime
-    )
-)
-
-debugResults.add(
-    newAnimeSearchResponse(
-        "DEBUG ARTICLE: ${doc.select("article").size}",
-        targetUrl,
-        TvType.Anime
-    )
-)
-
-debugResults.add(
-    newAnimeSearchResponse(
-        "DEBUG ANIME CARD: ${doc.select(".anime-card").size}",
-        targetUrl,
-        TvType.Anime
-    )
-)
-
-debugResults.add(
-    newAnimeSearchResponse(
-        "DEBUG POSTER LINK: ${doc.select(".poster-link").size}",
-        targetUrl,
-        TvType.Anime
-    )
-)
-
-return newHomePageResponse(
-    listOf(HomePageList(request.name, debugResults)),
-    false
-)
-
-        val hasNext = doc.selectFirst(
-            "a.page-arrow[aria-label=Halaman berikutnya]"
-        ) != null
-
-        return newHomePageResponse(
-            listOf(
-                HomePageList(
-                    request.name,
-                    results
-                )
-            ),
-            hasNext
-        )
+        else ->
+            "$mainUrl/anime/?sort=updated&page=$page"
     }
+
+    val doc = nimegamiHttp.get(targetUrl).document
+
+    val debugResults = mutableListOf<SearchResponse>()
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "DEBUG TITLE: ${doc.title()}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "DEBUG LINKS: ${doc.select("a[href]").size}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "DEBUG ARTICLE: ${doc.select("article").size}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "DEBUG ANIME CARD: ${doc.select(".anime-card").size}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "DEBUG POSTER LINK: ${doc.select(".poster-link").size}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    return newHomePageResponse(
+        listOf(
+            HomePageList(
+                request.name,
+                debugResults
+            )
+        ),
+        false
+    )
+}
+
 
     // SEARCH
     override suspend fun search(
