@@ -226,9 +226,10 @@ override suspend fun getMainPage(
 
             val snippet = content.substring(start, end)
 
-            addDebug(
-                "SCRIPT $index [$found]: $snippet"
-            )
+            addDebug("SCRIPT $index PART 1: ${snippet.take(20)}")
+addDebug("SCRIPT $index PART 2: ${snippet.drop(20).take(20)}")
+addDebug("SCRIPT $index PART 3: ${snippet.drop(40).take(20)}")
+addDebug("SCRIPT $index PART 4: ${snippet.drop(60).take(20)}")
 
             matched++
         }
