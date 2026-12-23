@@ -178,6 +178,34 @@ override suspend fun getMainPage(
 
     val doc = nimegamiHttp.get(targetUrl).document
     val html = doc.html()
+    val marker = "self.__next_f.push"
+val flightIndex = html.indexOf(marker)
+
+if (flightIndex >= 0) {
+    val start = flightIndex
+    val end = minOf(
+        html.length,
+        flightIndex + 1500
+    )
+
+    val snippet = html.substring(start, end)
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "FLIGHT DATA: ${snippet.take(180)}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "FLIGHT DATA 2: ${snippet.drop(180).take(180)}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+}
     val bodyText = doc.body()?.text().orEmpty()
 
     val debugResults = mutableListOf<SearchResponse>()
