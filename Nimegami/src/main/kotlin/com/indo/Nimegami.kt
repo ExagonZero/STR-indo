@@ -21,13 +21,14 @@ class Nimegami : MainAPI() {
         TvType.OVA
     )
 
-    // Katalog terbaru Nimegami
+    // KATALOG
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Terbaru",
         "$mainUrl/anime/" to "Anime",
         "$mainUrl/movie/" to "Movie"
     )
 
+    // IMAGE
     private fun getImage(element: Element): String? {
         val image = element.selectFirst("img") ?: return null
 
@@ -39,107 +40,95 @@ class Nimegami : MainAPI() {
         return fixUrlNull(raw)
     }
 
-    
-private fun Element.toAnimeResult(): AnimeSearchResponse? {
+    // PARSE ANIME CARD
+    private fun Element.toAnimeResult(): AnimeSearchResponse? {
 
-private fun Element.toAnimeResult(): AnimeSearchResponse? {
+        val link = if (tagName() == "a") {
+            this
+        } else {
+            selectFirst("a[href]") ?: return null
+        }
 
-    val link = if (tagName() == "a") {
-        this
-    } else {
-        selectFirst("a[href]") ?: return null
+        val href = fixUrlNull(link.attr("href")) ?: return null
+
+        if (!href.startsWith(mainUrl)) return null
+
+        val path = href.removePrefix(mainUrl)
+            .substringBefore("?")
+            .trim('/')
+
+        if (path.isBlank()) return null
+
+        val excluded = listOf(
+            "anime",
+            "movie",
+            "genre",
+            "category",
+            "bookmark",
+            "login",
+            "register",
+            "search",
+            "about",
+            "contact",
+            "privacy-policy",
+            "terms"
+        )
+
+        if (path.lowercase() in excluded) return null
+
+        val image = link.selectFirst("img")
+            ?: link.parent()?.selectFirst("img")
+            ?: link.parent()?.parent()?.selectFirst("img")
+
+        val title = image?.attr("alt")?.trim()
+            .orEmpty()
+            .ifBlank { link.attr("title").trim() }
+            .ifBlank { link.text().trim() }
+
+        if (title.length < 2) return null
+
+        val rawImage = image?.let {
+            it.attr("data-src")
+                .ifBlank { it.attr("data-lazy-src") }
+                .ifBlank { it.attr("data-original") }
+                .ifBlank { it.attr("src") }
+        }.orEmpty()
+
+        val poster = fixUrlNull(rawImage)
+
+        return newAnimeSearchResponse(
+            title,
+            href,
+            TvType.Anime
+        ) {
+            this.posterUrl = poster
+        }
     }
 
-    val href = fixUrlNull(link.attr("href")) ?: return null
+    // PARSE ALL CARDS
+    private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
-    if (!href.startsWith(mainUrl)) return null
+        val results = mutableListOf<SearchResponse>()
 
-    val path = href.removePrefix(mainUrl)
-        .substringBefore("?")
-        .trim('/')
+        doc.select("a[href]").forEach { anchor ->
 
-    if (path.isBlank()) return null
+            val result = anchor.toAnimeResult()
+                ?: return@forEach
 
-    // Tolak halaman kategori, bukan detail anime di dalamnya
-    val excluded = listOf(
-        "anime",
-        "movie",
-        "genre",
-        "category",
-        "bookmark",
-        "login",
-        "register",
-        "search",
-        "about",
-        "contact",
-        "privacy-policy",
-        "terms"
-    )
+            results.add(result)
+        }
 
-    if (path.lowercase() in excluded) return null
-
-    val image = link.selectFirst("img")
-        ?: link.parent()?.selectFirst("img")
-        ?: link.parent()?.parent()?.selectFirst("img")
-
-    val title = image?.attr("alt")?.trim()
-        .orEmpty()
-        .ifBlank { link.attr("title").trim() }
-        .ifBlank { link.text().trim() }
-
-    if (title.length < 2) return null
-
-    val rawImage = image?.let {
-        it.attr("data-src")
-            .ifBlank { it.attr("data-lazy-src") }
-            .ifBlank { it.attr("data-original") }
-            .ifBlank { it.attr("src") }
-    }.orEmpty()
-
-    val poster = fixUrlNull(rawImage)
-
-    return newAnimeSearchResponse(
-        title,
-        href,
-        TvType.Anime
-    ) {
-        this.posterUrl = poster
-    }
-}
-
-
-
-    
-
-private fun parseAnimeCards(doc: Document): List<SearchResponse> {
-
-    val results = mutableListOf<SearchResponse>()
-
-    doc.select("a[href]").forEach { anchor ->
-
-        val href = fixUrlNull(anchor.attr("href"))
-            ?: return@forEach
-
-        if (!href.startsWith(mainUrl)) return@forEach
-
-        val result = anchor.toAnimeResult()
-            ?: return@forEach
-
-        results.add(result)
+        return results.distinctBy { it.url }
     }
 
-    return results.distinctBy { it.url }
-}
-
-
-
-    // HOME
+    // HOME / CATALOG
     override suspend fun getMainPage(
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
 
         val targetUrl = when {
+
             request.data == "$mainUrl/" -> {
                 if (page <= 1) {
                     "$mainUrl/"
@@ -191,7 +180,9 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
             val doc = app.get(url).document
             val results = parseAnimeCards(doc)
 
-            if (results.isNotEmpty()) return results
+            if (results.isNotEmpty()) {
+                return results
+            }
         }
 
         return emptyList()
@@ -202,9 +193,9 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
         val doc = app.get(url).document
 
-        val title = doc.selectFirst(
-            "h1"
-        )?.text()?.trim()
+        val title = doc.selectFirst("h1")
+            ?.text()
+            ?.trim()
             ?.replace(
                 Regex("^Nonton\\s+", RegexOption.IGNORE_CASE),
                 ""
@@ -234,9 +225,8 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
             .filter { it.isNotBlank() }
             .distinct()
 
-        // Mengambil daftar episode bernomor
+        // EPISODES
         val episodes = mutableListOf<Episode>()
-
         val seenEpisodes = mutableSetOf<Int>()
 
         doc.select("a[href]").forEach { element ->
@@ -270,9 +260,12 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
             it.episode ?: 0
         }
 
-        val isMovie = doc.text().contains(
+        // MOVIE DETECTION
+        val pageText = doc.text()
+
+        val isMovie = pageText.contains(
             Regex("MOVIE", RegexOption.IGNORE_CASE)
-        ) && !doc.text().contains(
+        ) && !pageText.contains(
             Regex("TV SERIES", RegexOption.IGNORE_CASE)
         )
 
@@ -318,7 +311,7 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
         val candidates = linkedSetOf<String>()
 
-        // Iframe
+        // IFRAME
         doc.select("iframe[src], iframe[data-src]").forEach {
 
             val link = it.attr("src")
@@ -329,7 +322,7 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
             }
         }
 
-        // Video
+        // VIDEO SOURCE
         doc.select("video source[src], video[src]").forEach {
 
             fixUrlNull(it.attr("src"))?.let {
@@ -337,7 +330,7 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
             }
         }
 
-        // Player data
+        // PLAYER DATA
         doc.select("[data-src], [data-url]").forEach {
 
             val link = it.attr("data-src")
