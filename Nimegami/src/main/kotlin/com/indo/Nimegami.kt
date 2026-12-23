@@ -161,7 +161,6 @@ class Nimegami : MainAPI() {
     }
 
     // HOME / CATALOG
-    
 
 override suspend fun getMainPage(
     page: Int,
@@ -178,73 +177,65 @@ override suspend fun getMainPage(
 
     val doc = nimegamiHttp.get(targetUrl).document
     val html = doc.html()
-    val marker = "self.__next_f.push"
-val flightIndex = html.indexOf(marker)
 
-if (flightIndex >= 0) {
-    val start = flightIndex
-    val end = minOf(
-        html.length,
-        flightIndex + 1500
-    )
-
-    val snippet = html.substring(start, end)
-
-    debugResults.add(
-        newAnimeSearchResponse(
-            "FLIGHT DATA: ${snippet.take(180)}",
-            targetUrl,
-            TvType.Anime
-        )
-    )
-
-    debugResults.add(
-        newAnimeSearchResponse(
-            "FLIGHT DATA 2: ${snippet.drop(180).take(180)}",
-            targetUrl,
-            TvType.Anime
-        )
-    )
-}
-    val bodyText = doc.body()?.text().orEmpty()
-
+    // Buat daftar DEBUG terlebih dahulu
     val debugResults = mutableListOf<SearchResponse>()
 
-    fun addDebug(label: String) {
+    debugResults.add(
+        newAnimeSearchResponse(
+            "HTML TITLE: ${doc.title()}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "BODY LENGTH: ${doc.body()?.text()?.length ?: 0}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    // Periksa Next Flight
+    val marker = "self.__next_f.push"
+    val flightIndex = html.indexOf(marker)
+
+    debugResults.add(
+        newAnimeSearchResponse(
+            "FLIGHT FOUND: ${flightIndex >= 0}",
+            targetUrl,
+            TvType.Anime
+        )
+    )
+
+    if (flightIndex >= 0) {
+        val end = minOf(
+            html.length,
+            flightIndex + 1500
+        )
+
+        val snippet = html.substring(
+            flightIndex,
+            end
+        )
+
         debugResults.add(
             newAnimeSearchResponse(
-                label,
+                "FLIGHT DATA: ${snippet.take(180)}",
+                targetUrl,
+                TvType.Anime
+            )
+        )
+
+        debugResults.add(
+            newAnimeSearchResponse(
+                "FLIGHT DATA 2: ${snippet.drop(180).take(180)}",
                 targetUrl,
                 TvType.Anime
             )
         )
     }
-
-    addDebug("HTML TITLE: ${doc.title()}")
-    addDebug("LINKS: ${doc.select("a[href]").size}")
-    addDebug("SCRIPTS: ${doc.select("script").size}")
-    addDebug("BODY LENGTH: ${bodyText.length}")
-    addDebug("HTML LENGTH: ${html.length}")
-
-    addDebug(
-        "NEXT DATA: ${html.contains("__NEXT_DATA__")}"
-    )
-
-    addDebug(
-        "NEXT FLIGHT: ${html.contains("self.__next_f.push")}"
-    )
-
-    addDebug(
-        "ANIME CARD: ${html.contains("anime-card")}"
-    )
-
-    addDebug(
-        "ANIME TEXT: ${html.contains("Anime", true)}"
-    )
-
-    addDebug(
-        "BODY: ${bodyText.take(150)}"
-    )
 
     return newHomePageResponse(
         listOf(
