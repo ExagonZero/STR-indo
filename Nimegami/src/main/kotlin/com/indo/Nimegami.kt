@@ -299,6 +299,7 @@ override suspend fun getMainPage(
                 }
             )
         }
+    }
 
         val sortedEpisodes = episodes
 
