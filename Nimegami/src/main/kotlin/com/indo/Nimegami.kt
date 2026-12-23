@@ -221,8 +221,8 @@ override suspend fun getMainPage(
                 ignoreCase = true
             )
 
-            val start = maxOf(0, position - 60)
-            val end = minOf(content.length, position + 180)
+            val start = maxOf(0, position - 20)
+            val end = minOf(content.length, position + 45)
 
             val snippet = content.substring(start, end)
 
