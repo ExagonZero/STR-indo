@@ -1,9 +1,9 @@
 
 package com.indo
-import com.lagradost.nicehttp.Requests
-import okhttp3.OkHttpClient
+
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import com.lagradost.nicehttp.Requests
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Document
 import java.net.URLEncoder
@@ -22,12 +22,30 @@ class Nimegami : MainAPI() {
         TvType.OVA
     )
 
+    // HTTP CLIENT - GZIP
+    private val nimegamiHttp by lazy {
+        Requests(
+            baseClient = app.baseClient.newBuilder()
+                .addNetworkInterceptor { chain ->
+                    val request = chain.request()
+                        .newBuilder()
+                        .header("Accept-Encoding", "gzip")
+                        .build()
+
+                    chain.proceed(request)
+                }
+                .build(),
+            defaultHeaders = app.defaultHeaders,
+            defaultReferer = "$mainUrl/"
+        )
+    }
+
     // KATALOG
     override val mainPage = mainPageOf(
-    "$mainUrl/anime/?sort=updated" to "Terbaru",
-    "$mainUrl/anime/" to "Anime",
-    "$mainUrl/movie/" to "Movie"
-)
+        "$mainUrl/anime/?sort=updated" to "Terbaru",
+        "$mainUrl/anime/" to "Anime",
+        "$mainUrl/movie/" to "Movie"
+    )
 
     // IMAGE
     private fun getImage(element: Element): String? {
@@ -50,9 +68,10 @@ class Nimegami : MainAPI() {
             selectFirst("a[href]") ?: return null
         }
 
-        val href = fixUrlNull(link.attr("href")) ?: return null
+        val href = fixUrlNull(link.attr("href"))
+            ?: return null
 
-        if (!href.startsWith(mainUrl)) return null
+        if (!href.startsWith("$mainUrl/")) return null
 
         val path = href.removePrefix(mainUrl)
             .substringBefore("?")
@@ -83,19 +102,21 @@ class Nimegami : MainAPI() {
 
         val title = image?.attr("alt")?.trim()
             .orEmpty()
+            .ifBlank { link.attr("aria-label").removePrefix("Lihat ").trim() }
             .ifBlank { link.attr("title").trim() }
             .ifBlank { link.text().trim() }
 
         if (title.length < 2) return null
 
-        val rawImage = image?.let {
-            it.attr("data-src")
+        val poster = image?.let {
+            it.attr("srcset")
+                .substringBefore(",")
+                .substringBefore(" ")
+                .ifBlank { it.attr("src") }
+                .ifBlank { it.attr("data-src") }
                 .ifBlank { it.attr("data-lazy-src") }
                 .ifBlank { it.attr("data-original") }
-                .ifBlank { it.attr("src") }
-        }.orEmpty()
-
-        val poster = fixUrlNull(rawImage)
+        }?.let { fixUrlNull(it) }
 
         return newAnimeSearchResponse(
             title,
@@ -106,95 +127,71 @@ class Nimegami : MainAPI() {
         }
     }
 
-    // PARSE ALL CARDS
-    
-private fun parseAnimeCards(doc: Document): List<SearchResponse> {
+    // PARSE CATALOG
+    private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
-    val results = mutableListOf<SearchResponse>()
+        val results = mutableListOf<SearchResponse>()
 
-    doc.select("article.anime-card > a.poster-link").forEach { link ->
-
-        val href = fixUrlNull(link.attr("href"))
-            ?: return@forEach
-
-        if (!href.startsWith("$mainUrl/")) return@forEach
-
-        val image = link.selectFirst("img")
-
-        val title = image?.attr("alt")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: link.attr("aria-label")
-                .removePrefix("Lihat ")
-                .trim()
-
-        if (title.isBlank()) return@forEach
-
-        val posterRaw = image?.let {
-            it.attr("srcset")
-                .substringBefore(",")
-                .substringBefore(" ")
-                .ifBlank { it.attr("src") }
-                .ifBlank { it.attr("data-src") }
-        }.orEmpty()
-
-        val poster = fixUrlNull(posterRaw)
-
-        results.add(
-            newAnimeSearchResponse(
-                title,
-                href,
-                TvType.Anime
-            ) {
-                this.posterUrl = poster
-            }
+        // Selector utama situs Nimegami baru
+        val cards = doc.select(
+            "article.anime-card > a.poster-link"
         )
+
+        cards.forEach { link ->
+            val result = link.toAnimeResult()
+                ?: return@forEach
+
+            results.add(result)
+        }
+
+        // Fallback untuk variasi struktur kartu
+        if (results.isEmpty()) {
+            doc.select(
+                ".anime-card a[href], .poster-link[href], .anime-item a[href]"
+            ).forEach { element ->
+
+                val result = element.toAnimeResult()
+                    ?: return@forEach
+
+                results.add(result)
+            }
+        }
+
+        return results.distinctBy { it.url }
     }
-
-    return results.distinctBy { it.url }
-}
-
 
     // HOME / CATALOG
+    override suspend fun getMainPage(
+        page: Int,
+        request: MainPageRequest
+    ): HomePageResponse {
 
+        val targetUrl = when {
+            request.data.contains("/movie/") ->
+                "$mainUrl/movie/?page=$page"
 
-override suspend fun getMainPage(
-    page: Int,
-    request: MainPageRequest
-): HomePageResponse {
+            else ->
+                "$mainUrl/anime/?sort=updated&page=$page"
+        }
 
-    val targetUrl = if (request.data.contains("/movie/")) {
-        "$mainUrl/movie/?page=$page"
-    } else {
-        "$mainUrl/anime/?sort=updated&page=$page"
+        val doc = nimegamiHttp.get(targetUrl).document
+
+        val results = parseAnimeCards(doc)
+
+        val hasNext = doc.selectFirst(
+            "a.page-arrow[aria-label=Halaman berikutnya]"
+        ) != null
+
+        return newHomePageResponse(
+            listOf(
+                HomePageList(
+                    request.name,
+                    results
+                )
+            ),
+            hasNext
+        )
     }
-
-    val doc = app.get(targetUrl).document
-
-    val cards = doc.select(
-        "article.anime-card > a.poster-link"
-    )
-
-    val info = """
-        TARGET: $targetUrl
-        LOCATION: ${doc.location()}
-        TITLE: ${doc.title()}
-        CARDS: ${cards.size}
-        LINKS: ${doc.select("a[href]").size}
-        BODY: ${doc.body()?.text()?.take(180)}
-    """.trimIndent()
-
-    return newHomePageResponse(
-        listOf(
-            HomePageList(
-                info,
-                emptyList()
-            )
-        ),
-        false
-    )
-}
-
 
     // SEARCH
     override suspend fun search(
@@ -209,8 +206,7 @@ override suspend fun getMainPage(
         )
 
         for (url in urls) {
-
-            val doc = app.get(url).document
+            val doc = nimegamiHttp.get(url).document
             val results = parseAnimeCards(doc)
 
             if (results.isNotEmpty()) {
@@ -224,11 +220,11 @@ override suspend fun getMainPage(
     // DETAIL ANIME
     override suspend fun load(url: String): LoadResponse {
 
-        val doc = app.get(url).document
+        val doc = nimegamiHttp.get(url).document
 
-        val title = doc.selectFirst("h1")
-            ?.text()
-            ?.trim()
+        val title = doc.selectFirst(
+            "header.post-header h1, h1"
+        )?.text()?.trim()
             ?.replace(
                 Regex("^Nonton\\s+", RegexOption.IGNORE_CASE),
                 ""
@@ -244,15 +240,15 @@ override suspend fun getMainPage(
             "meta[property=og:image]"
         )?.attr("content")
             ?.let { fixUrlNull(it) }
-            ?: doc.selectFirst("img[alt]")
+            ?: doc.selectFirst("div.detail-poster img, img[alt]")
                 ?.let { getImage(it) }
 
         val plot = doc.selectFirst(
-            ".sinopsis, .description, .entry-content, [class*=synopsis]"
+            ".sinopsis, .description, .entry-content, [class*=synopsis], .synopsis-block"
         )?.text()?.trim()
 
         val tags = doc.select(
-            "a[href*=genre], a[href*=category], .genres a, .tags a"
+            "a[href*=genre], a[href*=category], .genres a, .tags a, .post-genres a"
         )
             .map { it.text().trim() }
             .filter { it.isNotBlank() }
@@ -293,7 +289,6 @@ override suspend fun getMainPage(
             it.episode ?: 0
         }
 
-        // MOVIE DETECTION
         val pageText = doc.text()
 
         val isMovie = pageText.contains(
@@ -303,7 +298,6 @@ override suspend fun getMainPage(
         )
 
         if (isMovie && sortedEpisodes.isEmpty()) {
-
             return newMovieLoadResponse(
                 title,
                 url,
@@ -340,7 +334,7 @@ override suspend fun getMainPage(
         callback: (ExtractorLink) -> Unit
     ): Boolean {
 
-        val doc = app.get(data).document
+        val doc = nimegamiHttp.get(data).document
 
         val candidates = linkedSetOf<String>()
 
@@ -379,7 +373,6 @@ override suspend fun getMainPage(
         var found = false
 
         for (link in candidates) {
-
             try {
                 val loaded = loadExtractor(
                     link,
