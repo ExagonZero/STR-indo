@@ -156,41 +156,44 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
     // HOME / CATALOG
 
+
 override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
 ): HomePageResponse {
 
-    val targetUrl = when {
-        request.data.contains("/movie/") ->
-            "$mainUrl/movie/?page=$page"
-
-        else ->
-            "$mainUrl/anime/?sort=updated&page=$page"
+    val targetUrl = if (request.data.contains("/movie/")) {
+        "$mainUrl/movie/?page=$page"
+    } else {
+        "$mainUrl/anime/?sort=updated&page=$page"
     }
 
     val doc = app.get(targetUrl).document
 
-    val results = parseAnimeCards(doc)
+    val cards = doc.select(
+        "article.anime-card > a.poster-link"
+    )
 
-    val debugTitle = doc.title()
-    val debugText = doc.body()
-        ?.text()
-        ?.take(220)
-        .orEmpty()
-
-    val debugInfo = "DEBUG: $debugTitle | $debugText"
+    val info = """
+        TARGET: $targetUrl
+        LOCATION: ${doc.location()}
+        TITLE: ${doc.title()}
+        CARDS: ${cards.size}
+        LINKS: ${doc.select("a[href]").size}
+        BODY: ${doc.body()?.text()?.take(180)}
+    """.trimIndent()
 
     return newHomePageResponse(
-        list = listOf(
+        listOf(
             HomePageList(
-                debugInfo,
-                results
+                info,
+                emptyList()
             )
         ),
-        hasNext = false
+        false
     )
 }
+
 
     // SEARCH
     override suspend fun search(
