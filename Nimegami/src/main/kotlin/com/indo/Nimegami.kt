@@ -1,10 +1,14 @@
+
 package com.lagradost.cloudstream3.animeproviders
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Document
+import java.net.URLEncoder
 
 class Nimegami : MainAPI() {
+
     override var mainUrl = "https://nimegami.id"
     override var name = "Nimegami"
     override val hasMainPage = true
@@ -17,156 +21,323 @@ class Nimegami : MainAPI() {
         TvType.OVA
     )
 
+    // Katalog terbaru Nimegami
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Terbaru",
-        "$mainUrl/page/2/" to "Halaman 2",
-        "$mainUrl/category/anime/" to "Anime",
-        "$mainUrl/category/movie/" to "Movie"
+        "$mainUrl/anime/" to "Anime",
+        "$mainUrl/movie/" to "Movie"
     )
 
-    private fun Element.toSearchResult(): AnimeSearchResponse? {
-        val linkEl = selectFirst("a[href]") ?: return null
-        val href = fixUrl(linkEl.attr("href"))
-        val title = selectFirst(".entry-title, .title, h2, h3")?.text()?.trim()
-            ?: linkEl.attr("title").trim()
-        if (title.isBlank()) return null
+    private fun getImage(element: Element): String? {
+        val image = element.selectFirst("img") ?: return null
 
-        val imgEl = selectFirst("img")
-        val poster = imgEl?.let {
-            fixUrlNull(
-                it.attr("data-src").ifBlank {
-                    it.attr("data-lazy-src").ifBlank { it.attr("src") }
-                }
-            )
+        val raw = image.attr("data-src")
+            .ifBlank { image.attr("data-lazy-src") }
+            .ifBlank { image.attr("data-original") }
+            .ifBlank { image.attr("src") }
+
+        return fixUrlNull(raw)
+    }
+
+    private fun Element.toAnimeResult(): AnimeSearchResponse? {
+
+        val link = if (tagName() == "a") {
+            this
+        } else {
+            selectFirst("a[href]") ?: return null
         }
 
-        return newAnimeSearchResponse(title, href, TvType.Anime) {
+        val href = fixUrlNull(link.attr("href")) ?: return null
+
+        if (!href.startsWith(mainUrl)) return null
+
+        val path = href.removePrefix(mainUrl)
+
+        if (
+            path.isBlank() ||
+            path.startsWith("/anime/") ||
+            path.startsWith("/movie/") ||
+            path.startsWith("/genre/") ||
+            path.startsWith("/category/") ||
+            path.startsWith("/login")
+        ) return null
+
+        val image = link.selectFirst("img")
+            ?: selectFirst("img")
+
+        val title = link.selectFirst("h2, h3, h4, .title")
+            ?.text()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: image?.attr("alt")?.trim()
+                ?.takeIf { it.isNotBlank() }
+            ?: link.attr("title").trim()
+                .takeIf { it.isNotBlank() }
+            ?: link.text().trim()
+
+        if (title.isBlank() || title.length < 2) return null
+
+        val poster = image?.let { getImage(link) }
+
+        return newAnimeSearchResponse(
+            title,
+            href,
+            TvType.Anime
+        ) {
             this.posterUrl = poster
         }
     }
 
-    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val targetUrl = if (page <= 1) {
-            request.data
-        } else {
-            val base = request.data.trimEnd('/')
-            if (base.contains("/page/")) {
-                base.replace(Regex("/page/\\d+"), "/page/$page")
-            } else {
-                "$base/page/$page/"
+    private fun parseAnimeCards(doc: Document): List<SearchResponse> {
+
+        val results = mutableListOf<SearchResponse>()
+
+        doc.select("a[href]").forEach { anchor ->
+
+            val result = anchor.toAnimeResult() ?: return@forEach
+
+            results.add(result)
+        }
+
+        return results.distinctBy { it.url }
+    }
+
+    // HOME
+    override suspend fun getMainPage(
+        page: Int,
+        request: MainPageRequest
+    ): HomePageResponse {
+
+        val targetUrl = when {
+            request.data == "$mainUrl/" -> {
+                if (page <= 1) {
+                    "$mainUrl/"
+                } else {
+                    "$mainUrl/anime/?page=$page&sort=updated"
+                }
             }
+
+            request.data.contains("/anime/") -> {
+                "$mainUrl/anime/?page=$page&sort=updated"
+            }
+
+            request.data.contains("/movie/") -> {
+                "$mainUrl/movie/?page=$page"
+            }
+
+            else -> request.data
         }
 
         val doc = app.get(targetUrl).document
-        val items = doc.select("article, .bs, .animpost, .post-item")
-            .mapNotNull { it.toSearchResult() }
-            .distinctBy { it.url }
+
+        val results = parseAnimeCards(doc)
 
         return newHomePageResponse(
-            list = listOf(HomePageList(request.name, items)),
-            hasNext = items.isNotEmpty()
+            list = listOf(
+                HomePageList(
+                    request.name,
+                    results
+                )
+            ),
+            hasNext = results.isNotEmpty()
         )
     }
 
-    override suspend fun search(query: String): List<SearchResponse> {
-        val doc = app.get("$mainUrl/?s=${encodeQuery(query)}").document
-        return doc.select("article, .bs, .animpost, .search-item")
-            .mapNotNull { it.toSearchResult() }
-            .distinctBy { it.url }
+    // SEARCH
+    override suspend fun search(
+        query: String
+    ): List<SearchResponse> {
+
+        val encoded = URLEncoder.encode(query, "UTF-8")
+
+        val urls = listOf(
+            "$mainUrl/anime/?q=$encoded",
+            "$mainUrl/?q=$encoded"
+        )
+
+        for (url in urls) {
+
+            val doc = app.get(url).document
+            val results = parseAnimeCards(doc)
+
+            if (results.isNotEmpty()) return results
+        }
+
+        return emptyList()
     }
 
+    // DETAIL ANIME
     override suspend fun load(url: String): LoadResponse {
+
         val doc = app.get(url).document
 
-        val title = doc.selectFirst("h1.entry-title, .entry-title, h1")
-            ?.text()
-            ?.trim()
+        val title = doc.selectFirst(
+            "h1"
+        )?.text()?.trim()
+            ?.replace(
+                Regex("^Nonton\\s+", RegexOption.IGNORE_CASE),
+                ""
+            )
+            ?.replace(
+                Regex("\\s+Episode\\s+\\d+.*$", RegexOption.IGNORE_CASE),
+                ""
+            )
+            ?.takeIf { it.isNotBlank() }
             ?: "Nimegami"
 
-        val poster = doc.selectFirst(".thumb img, .poster img, article img")
-            ?.let {
-                fixUrlNull(
-                    it.attr("data-src").ifBlank {
-                        it.attr("data-lazy-src").ifBlank { it.attr("src") }
-                    }
-                )
-            }
+        val poster = doc.selectFirst(
+            "meta[property=og:image]"
+        )?.attr("content")
+            ?.let { fixUrlNull(it) }
+            ?: doc.selectFirst("img[alt]")
+                ?.let { getImage(it) }
 
-        val plot = doc.selectFirst(".sinopsis, .entry-content p, .desc")
-            ?.text()
-            ?.trim()
+        val plot = doc.selectFirst(
+            ".sinopsis, .description, .entry-content, [class*=synopsis]"
+        )?.text()?.trim()
 
-        val tags = doc.select(".genxed a, .genres a, a[rel='tag']")
+        val tags = doc.select(
+            "a[href*=genre], a[href*=category], .genres a, .tags a"
+        )
             .map { it.text().trim() }
             .filter { it.isNotBlank() }
             .distinct()
 
-        val episodes = doc.select(".eplister ul li a, .episodelist ul li a, .episode-list a")
-            .mapNotNull { el ->
-                val epUrl = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
-                val epText = el.text().trim()
-                val epNum = Regex("""(?:Episode|Ep\.?|E)\s*(\d+)""", RegexOption.IGNORE_CASE)
-                    .find(epText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: Regex("""(\d+)""").find(epText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        // Mengambil daftar episode bernomor
+        val episodes = mutableListOf<Episode>()
 
-                newEpisode(epUrl) {
-                    name = epText.ifBlank { "Episode ${epNum ?: ""}".trim() }
-                    episode = epNum
-                }
+        val seenEpisodes = mutableSetOf<Int>()
+
+        doc.select("a[href]").forEach { element ->
+
+            val text = element.text().trim()
+
+            val number = text.toIntOrNull()
+                ?: return@forEach
+
+            if (number <= 0 || !seenEpisodes.add(number)) {
+                return@forEach
             }
-            .reversed()
 
-        val type = when {
-            tags.any { it.equals("Movie", ignoreCase = true) } -> TvType.AnimeMovie
-            episodes.size <= 1 -> TvType.AnimeMovie
-            else -> TvType.Anime
+            val episodeUrl = fixUrlNull(
+                element.attr("href")
+            ) ?: return@forEach
+
+            if (!episodeUrl.startsWith(mainUrl)) {
+                return@forEach
+            }
+
+            episodes.add(
+                newEpisode(episodeUrl) {
+                    name = "Episode $number"
+                    episode = number
+                }
+            )
         }
 
-        return if (type == TvType.AnimeMovie && episodes.size <= 1) {
-            newMovieLoadResponse(title, url, TvType.AnimeMovie, episodes.firstOrNull()?.data ?: url) {
+        val sortedEpisodes = episodes.sortedBy {
+            it.episode ?: 0
+        }
+
+        val isMovie = doc.text().contains(
+            Regex("MOVIE", RegexOption.IGNORE_CASE)
+        ) && !doc.text().contains(
+            Regex("TV SERIES", RegexOption.IGNORE_CASE)
+        )
+
+        if (isMovie && sortedEpisodes.isEmpty()) {
+
+            return newMovieLoadResponse(
+                title,
+                url,
+                TvType.AnimeMovie,
+                url
+            ) {
                 this.posterUrl = poster
                 this.plot = plot
                 this.tags = tags
             }
-        } else {
-            newAnimeLoadResponse(title, url, TvType.Anime) {
-                this.posterUrl = poster
-                this.plot = plot
-                this.tags = tags
-                addEpisodes(DubStatus.Subbed, episodes)
-            }
+        }
+
+        return newAnimeLoadResponse(
+            title,
+            url,
+            TvType.Anime
+        ) {
+            this.posterUrl = poster
+            this.plot = plot
+            this.tags = tags
+
+            addEpisodes(
+                DubStatus.Subbed,
+                sortedEpisodes
+            )
         }
     }
 
+    // VIDEO LINKS
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val doc = app.get(data).document
-        val candidates = mutableSetOf<String>()
 
-        doc.select("iframe[src], video source[src], .mirror option[value], [data-src]").forEach { el ->
-            val raw = el.attr("src")
-                .ifBlank { el.attr("value") }
-                .ifBlank { el.attr("data-src") }
-            val fixed = fixUrlNull(raw)
-            if (fixed != null && fixed.startsWith("http")) {
-                candidates.add(fixed)
+        val doc = app.get(data).document
+
+        val candidates = linkedSetOf<String>()
+
+        // Iframe
+        doc.select("iframe[src], iframe[data-src]").forEach {
+
+            val link = it.attr("src")
+                .ifBlank { it.attr("data-src") }
+
+            fixUrlNull(link)?.let {
+                candidates.add(it)
+            }
+        }
+
+        // Video
+        doc.select("video source[src], video[src]").forEach {
+
+            fixUrlNull(it.attr("src"))?.let {
+                candidates.add(it)
+            }
+        }
+
+        // Player data
+        doc.select("[data-src], [data-url]").forEach {
+
+            val link = it.attr("data-src")
+                .ifBlank { it.attr("data-url") }
+
+            fixUrlNull(link)?.let {
+                candidates.add(it)
             }
         }
 
         if (candidates.isEmpty()) return false
 
         var found = false
+
         for (link in candidates) {
-            val loaded = loadExtractor(link, data, subtitleCallback, callback)
-            if (loaded) found = true
+
+            try {
+                val loaded = loadExtractor(
+                    link,
+                    data,
+                    subtitleCallback,
+                    callback
+                )
+
+                if (loaded) found = true
+
+            } catch (_: Exception) {
+                continue
+            }
         }
+
         return found
     }
-
-    private fun encodeQuery(q: String): String =
-        java.net.URLEncoder.encode(q, "UTF-8")
 }
