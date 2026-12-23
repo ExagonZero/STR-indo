@@ -42,6 +42,8 @@ class Nimegami : MainAPI() {
     
 private fun Element.toAnimeResult(): AnimeSearchResponse? {
 
+private fun Element.toAnimeResult(): AnimeSearchResponse? {
+
     val link = if (tagName() == "a") {
         this
     } else {
@@ -52,22 +54,13 @@ private fun Element.toAnimeResult(): AnimeSearchResponse? {
 
     if (!href.startsWith(mainUrl)) return null
 
-    // Kartu anime wajib mempunyai gambar
-    val image = link.selectFirst("img") ?: return null
-
-    val title = image.attr("alt").trim()
-        .ifBlank { link.attr("title").trim() }
-        .ifBlank {
-            link.selectFirst("h2, h3, h4")?.text()?.trim().orEmpty()
-        }
-
-    if (title.isBlank() || title.length < 2) return null
-
-    // Hindari menu dan halaman navigasi
-    val path = href.removePrefix(mainUrl).trim('/')
+    val path = href.removePrefix(mainUrl)
+        .substringBefore("?")
+        .trim('/')
 
     if (path.isBlank()) return null
 
+    // Tolak halaman kategori, bukan detail anime di dalamnya
     val excluded = listOf(
         "anime",
         "movie",
@@ -83,16 +76,27 @@ private fun Element.toAnimeResult(): AnimeSearchResponse? {
         "terms"
     )
 
-    if (path.substringBefore("/").lowercase() in excluded) {
-        return null
-    }
+    if (path.lowercase() in excluded) return null
 
-    val poster = fixUrlNull(
-        image.attr("data-src")
-            .ifBlank { image.attr("data-lazy-src") }
-            .ifBlank { image.attr("data-original") }
-            .ifBlank { image.attr("src") }
-    )
+    val image = link.selectFirst("img")
+        ?: link.parent()?.selectFirst("img")
+        ?: link.parent()?.parent()?.selectFirst("img")
+
+    val title = image?.attr("alt")?.trim()
+        .orEmpty()
+        .ifBlank { link.attr("title").trim() }
+        .ifBlank { link.text().trim() }
+
+    if (title.length < 2) return null
+
+    val rawImage = image?.let {
+        it.attr("data-src")
+            .ifBlank { it.attr("data-lazy-src") }
+            .ifBlank { it.attr("data-original") }
+            .ifBlank { it.attr("src") }
+    }.orEmpty()
+
+    val poster = fixUrlNull(rawImage)
 
     return newAnimeSearchResponse(
         title,
@@ -104,12 +108,19 @@ private fun Element.toAnimeResult(): AnimeSearchResponse? {
 }
 
 
+
     
+
 private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
     val results = mutableListOf<SearchResponse>()
 
-    doc.select("a[href]:has(img)").forEach { anchor ->
+    doc.select("a[href]").forEach { anchor ->
+
+        val href = fixUrlNull(anchor.attr("href"))
+            ?: return@forEach
+
+        if (!href.startsWith(mainUrl)) return@forEach
 
         val result = anchor.toAnimeResult()
             ?: return@forEach
@@ -119,6 +130,7 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
     return results.distinctBy { it.url }
 }
+
 
 
     // HOME
