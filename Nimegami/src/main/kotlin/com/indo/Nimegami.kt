@@ -23,10 +23,10 @@ class Nimegami : MainAPI() {
 
     // KATALOG
     override val mainPage = mainPageOf(
-        "$mainUrl/" to "Terbaru",
-        "$mainUrl/anime/" to "Anime",
-        "$mainUrl/movie/" to "Movie"
-    )
+    "$mainUrl/anime/?sort=updated" to "Terbaru",
+    "$mainUrl/anime/" to "Anime",
+    "$mainUrl/movie/" to "Movie"
+)
 
     // IMAGE
     private fun getImage(element: Element): String? {
@@ -108,18 +108,18 @@ class Nimegami : MainAPI() {
     // PARSE ALL CARDS
     private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
-        val results = mutableListOf<SearchResponse>()
+    val results = mutableListOf<SearchResponse>()
 
-        doc.select("a[href]").forEach { anchor ->
+    doc.select("a[href]:has(img)").forEach { anchor ->
 
-            val result = anchor.toAnimeResult()
-                ?: return@forEach
+        val result = anchor.toAnimeResult()
+            ?: return@forEach
 
-            results.add(result)
-        }
-
-        return results.distinctBy { it.url }
+        results.add(result)
     }
+
+    return results.distinctBy { it.url }
+}
 
     // HOME / CATALOG
     override suspend fun getMainPage(
