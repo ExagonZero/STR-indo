@@ -162,20 +162,36 @@ class Nimegami : MainAPI() {
 
     // HOME / CATALOG
 
+
 override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
 ): HomePageResponse {
 
     val targetUrl = when {
-        request.data.contains("/movie/") ->
-            "$mainUrl/movie/?page=$page"
+        request.data.contains("/movie/") -> {
+            if (page > 1) {
+                "$mainUrl/movie/?page=$page"
+            } else {
+                "$mainUrl/movie/"
+            }
+        }
 
-        request.name == "Terbaru" ->
-            "$mainUrl/anime/?sort=updated&page=$page"
+        request.name == "Terbaru" -> {
+            if (page > 1) {
+                "$mainUrl/anime/?sort=updated&page=$page"
+            } else {
+                "$mainUrl/anime/?sort=updated"
+            }
+        }
 
-        else ->
-            "$mainUrl/anime/?page=$page"
+        else -> {
+            if (page > 1) {
+                "$mainUrl/anime/?page=$page"
+            } else {
+                "$mainUrl/anime/"
+            }
+        }
     }
 
     val doc = nimegamiHttp.get(targetUrl).document
