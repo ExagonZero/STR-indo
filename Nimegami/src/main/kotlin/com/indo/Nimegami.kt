@@ -276,31 +276,72 @@ override suspend fun getMainPage(
             .distinct()
 
         // EPISODES
-val episodes = mutableListOf<Episode>()
 
-val episodeNumbers = doc.select("a[href]")
-    .mapNotNull { element ->
-        Regex("""/download/(\d+)/""")
-            .find(element.attr("href"))
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-    }
-    .distinct()
-    .sorted()
+        // EPISODES
+        val episodes = mutableListOf<Episode>()
 
-episodeNumbers.forEach { number ->
+        val episodeNumbers = doc.select("a[href]")
+            .mapNotNull { element ->
+                Regex("""/download/(\d+)/""")
+                    .find(element.attr("href"))
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull()
+            }
+            .distinct()
+            .sorted()
 
-    episodes.add(
-        newEpisode("$url#episode_$number") {
-            name = "Episode $number"
-            episode = number
+        episodeNumbers.forEach { number ->
+            episodes.add(
+                newEpisode("$url#episode_$number") {
+                    name = "Episode $number"
+                    episode = number
+                }
+            )
         }
-    )
-}
 
-val sortedEpisodes = episodes
+        val sortedEpisodes = episodes
+
+        // DETECT MOVIE
+        val pageText = doc.text()
+
+        val isMovie = pageText.contains(
+            Regex("MOVIE", RegexOption.IGNORE_CASE)
+        ) && !pageText.contains(
+            Regex("TV SERIES", RegexOption.IGNORE_CASE)
+        )
+
+        // MOVIE RESPONSE
+        if (isMovie && sortedEpisodes.isEmpty()) {
+            return newMovieLoadResponse(
+                title,
+                url,
+                TvType.AnimeMovie,
+                url
+            ) {
+                this.posterUrl = poster
+                this.plot = plot
+                this.tags = tags
+            }
+        }
+
+        // ANIME RESPONSE
+        return newAnimeLoadResponse(
+            title,
+            url,
+            TvType.Anime
+        ) {
+            this.posterUrl = poster
+            this.plot = plot
+            this.tags = tags
+
+            addEpisodes(
+                DubStatus.Subbed,
+                sortedEpisodes
+            )
+        }
     }
+
 
     // VIDEO LINKS
     
