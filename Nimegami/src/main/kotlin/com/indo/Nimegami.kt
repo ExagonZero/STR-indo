@@ -1,5 +1,5 @@
 
-package com.lagradost.cloudstream3.animeproviders
+package com.indo
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
