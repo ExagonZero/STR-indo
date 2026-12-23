@@ -176,7 +176,52 @@ class Nimegami : MainAPI() {
 
         val doc = nimegamiHttp.get(targetUrl).document
 
-        val results = parseAnimeCards(doc)
+        val debugResults = mutableListOf<SearchResponse>()
+
+debugResults.add(
+    newAnimeSearchResponse(
+        "DEBUG TITLE: ${doc.title()}",
+        targetUrl,
+        TvType.Anime
+    )
+)
+
+debugResults.add(
+    newAnimeSearchResponse(
+        "DEBUG LINKS: ${doc.select("a[href]").size}",
+        targetUrl,
+        TvType.Anime
+    )
+)
+
+debugResults.add(
+    newAnimeSearchResponse(
+        "DEBUG ARTICLE: ${doc.select("article").size}",
+        targetUrl,
+        TvType.Anime
+    )
+)
+
+debugResults.add(
+    newAnimeSearchResponse(
+        "DEBUG ANIME CARD: ${doc.select(".anime-card").size}",
+        targetUrl,
+        TvType.Anime
+    )
+)
+
+debugResults.add(
+    newAnimeSearchResponse(
+        "DEBUG POSTER LINK: ${doc.select(".poster-link").size}",
+        targetUrl,
+        TvType.Anime
+    )
+)
+
+return newHomePageResponse(
+    listOf(HomePageList(request.name, debugResults)),
+    false
+)
 
         val hasNext = doc.selectFirst(
             "a.page-arrow[aria-label=Halaman berikutnya]"
