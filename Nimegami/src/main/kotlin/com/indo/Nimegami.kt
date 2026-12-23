@@ -162,6 +162,7 @@ class Nimegami : MainAPI() {
 
     // HOME / CATALOG
     
+
 override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
@@ -176,47 +177,45 @@ override suspend fun getMainPage(
     }
 
     val doc = nimegamiHttp.get(targetUrl).document
+    val html = doc.html()
+    val bodyText = doc.body()?.text().orEmpty()
 
     val debugResults = mutableListOf<SearchResponse>()
 
-    debugResults.add(
-        newAnimeSearchResponse(
-            "DEBUG TITLE: ${doc.title()}",
-            targetUrl,
-            TvType.Anime
+    fun addDebug(label: String) {
+        debugResults.add(
+            newAnimeSearchResponse(
+                label,
+                targetUrl,
+                TvType.Anime
+            )
         )
+    }
+
+    addDebug("HTML TITLE: ${doc.title()}")
+    addDebug("LINKS: ${doc.select("a[href]").size}")
+    addDebug("SCRIPTS: ${doc.select("script").size}")
+    addDebug("BODY LENGTH: ${bodyText.length}")
+    addDebug("HTML LENGTH: ${html.length}")
+
+    addDebug(
+        "NEXT DATA: ${html.contains("__NEXT_DATA__")}"
     )
 
-    debugResults.add(
-        newAnimeSearchResponse(
-            "DEBUG LINKS: ${doc.select("a[href]").size}",
-            targetUrl,
-            TvType.Anime
-        )
+    addDebug(
+        "NEXT FLIGHT: ${html.contains("self.__next_f.push")}"
     )
 
-    debugResults.add(
-        newAnimeSearchResponse(
-            "DEBUG ARTICLE: ${doc.select("article").size}",
-            targetUrl,
-            TvType.Anime
-        )
+    addDebug(
+        "ANIME CARD: ${html.contains("anime-card")}"
     )
 
-    debugResults.add(
-        newAnimeSearchResponse(
-            "DEBUG ANIME CARD: ${doc.select(".anime-card").size}",
-            targetUrl,
-            TvType.Anime
-        )
+    addDebug(
+        "ANIME TEXT: ${html.contains("Anime", true)}"
     )
 
-    debugResults.add(
-        newAnimeSearchResponse(
-            "DEBUG POSTER LINK: ${doc.select(".poster-link").size}",
-            targetUrl,
-            TvType.Anime
-        )
+    addDebug(
+        "BODY: ${bodyText.take(150)}"
     )
 
     return newHomePageResponse(
