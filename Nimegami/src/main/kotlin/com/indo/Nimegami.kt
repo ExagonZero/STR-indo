@@ -156,31 +156,31 @@ private fun parseAnimeCards(doc: Document): List<SearchResponse> {
 
     // HOME / CATALOG
     
+
 override suspend fun getMainPage(
     page: Int,
     request: MainPageRequest
 ): HomePageResponse {
 
-    val base = request.data
-
     val targetUrl = when {
-        base.contains("/movie/") ->
+        request.data.contains("/movie/") ->
             "$mainUrl/movie/?page=$page"
-
-        base.contains("/anime/") ->
-            "$mainUrl/anime/?sort=updated&page=$page"
 
         else ->
             "$mainUrl/anime/?sort=updated&page=$page"
     }
 
-    val doc = app.get(
+    val response = app.get(
         targetUrl,
         headers = mapOf(
-            "Accept-Encoding" to "gzip"
+            "Accept" to "text/html,application/xhtml+xml",
+            "Accept-Encoding" to "identity",
+            "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36",
+            "Referer" to "$mainUrl/"
         )
-    ).document
+    )
 
+    val doc = response.document
     val results = parseAnimeCards(doc)
 
     val hasNext = doc.selectFirst(
@@ -188,15 +188,13 @@ override suspend fun getMainPage(
     ) != null
 
     return newHomePageResponse(
-        listOf(
-            HomePageList(
-                request.name,
-                results
-            )
+        list = listOf(
+            HomePageList(request.name, results)
         ),
-        hasNext
+        hasNext = hasNext
     )
 }
+
 
 
     // SEARCH
