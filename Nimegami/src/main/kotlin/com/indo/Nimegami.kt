@@ -1,7 +1,5 @@
 
 package com.indo
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.fasterxml.jackson.databind.JsonNode
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.nicehttp.Requests
@@ -348,51 +346,6 @@ override suspend fun getMainPage(
             )
         }
     }
-//code tambahan
-
-    
-private val playerMapper by lazy {
-    jacksonObjectMapper()
-}
-
-private data class NimegamiPlayerLink(
-    val playUrl: String,
-    val host: String,
-    val quality: String,
-    val episode: Int
-)
-
-private fun extractPlayerLinks(html: String): List<NimegamiPlayerLink> {
-    val results = mutableListOf<NimegamiPlayerLink>()
-
-    val regex = Regex(
-        """"playUrl"\s*:\s*"((?:\\.|[^"])*)""""
-    )
-
-    regex.findAll(html).forEach { match ->
-        val raw = match.groupValues[1]
-
-        val url = raw
-            .replace("\\/", "/")
-            .replace("\\u0026", "&")
-            .replace("\\u003a", ":")
-            .replace("\\u002f", "/")
-
-        if (url.startsWith("http")) {
-            results.add(
-                NimegamiPlayerLink(
-                    playUrl = url,
-                    host = "",
-                    quality = "",
-                    episode = 0
-                )
-            )
-        }
-    }
-
-    return results.distinctBy { it.playUrl }
-}
-
 
     // VIDEO LINKS
     override suspend fun loadLinks(
