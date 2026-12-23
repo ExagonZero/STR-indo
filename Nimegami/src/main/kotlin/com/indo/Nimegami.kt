@@ -178,64 +178,63 @@ override suspend fun getMainPage(
     val doc = nimegamiHttp.get(targetUrl).document
     val html = doc.html()
 
-    // Buat daftar DEBUG terlebih dahulu
     val debugResults = mutableListOf<SearchResponse>()
 
-    debugResults.add(
-        newAnimeSearchResponse(
-            "HTML TITLE: ${doc.title()}",
-            targetUrl,
-            TvType.Anime
-        )
-    )
-
-    debugResults.add(
-        newAnimeSearchResponse(
-            "BODY LENGTH: ${doc.body()?.text()?.length ?: 0}",
-            targetUrl,
-            TvType.Anime
-        )
-    )
-
-    // Periksa Next Flight
-    val marker = "self.__next_f.push"
-    val flightIndex = html.indexOf(marker)
-
-    debugResults.add(
-        newAnimeSearchResponse(
-            "FLIGHT FOUND: ${flightIndex >= 0}",
-            targetUrl,
-            TvType.Anime
-        )
-    )
-
-    if (flightIndex >= 0) {
-        val end = minOf(
-            html.length,
-            flightIndex + 1500
-        )
-
-        val snippet = html.substring(
-            flightIndex,
-            end
-        )
-
+    fun addDebug(label: String) {
         debugResults.add(
             newAnimeSearchResponse(
-                "FLIGHT DATA: ${snippet.take(180)}",
-                targetUrl,
-                TvType.Anime
-            )
-        )
-
-        debugResults.add(
-            newAnimeSearchResponse(
-                "FLIGHT DATA 2: ${snippet.drop(180).take(180)}",
+                label,
                 targetUrl,
                 TvType.Anime
             )
         )
     }
+
+    addDebug("HTML LENGTH: ${html.length}")
+    addDebug("SCRIPT COUNT: ${doc.select("script").size}")
+
+    // Periksa isi script
+    var matched = 0
+
+    doc.select("script").forEachIndexed { index, script ->
+
+        if (matched >= 5) return@forEachIndexed
+
+        val content = script.html()
+
+        val keywords = listOf(
+            "anime",
+            "poster",
+            "episode",
+            "updated",
+            "title"
+        )
+
+        val found = keywords.firstOrNull {
+            content.contains(it, ignoreCase = true)
+        }
+
+        if (found != null) {
+
+            val position = content.indexOf(
+                found,
+                ignoreCase = true
+            )
+
+            val start = maxOf(0, position - 60)
+            val end = minOf(content.length, position + 180)
+
+            val snippet = content.substring(start, end)
+
+            addDebug(
+                "SCRIPT $index [$found]: $snippet"
+            )
+
+            matched++
+        }
+    }
+
+    addDebug("MATCHED SCRIPTS: $matched")
 
     return newHomePageResponse(
         listOf(
@@ -247,6 +246,7 @@ override suspend fun getMainPage(
         false
     )
 }
+
 
 
     // SEARCH
