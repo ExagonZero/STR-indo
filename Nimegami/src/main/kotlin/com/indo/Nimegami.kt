@@ -528,29 +528,46 @@ class Nimegami : MainAPI() {
         // 3. SCAN DETAIL PAGE
         scanPlayer(detailDoc, pageUrl)
 
-        // 4. OPEN DOWNLOAD PAGES
-        for ((downloadUrl, quality, server) in downloadLinks) {
+        // 4. OPEN STREAMING PAGES
+for ((downloadUrl, quality, server) in downloadLinks) {
 
-            try {
+    val streamingUrl = downloadUrl.replace(
+        "/download/",
+        "/streaming/"
+    )
 
-                val response = nimegamiHttp.get(downloadUrl)
+    // Coba halaman streaming terlebih dahulu,
+    // kemudian halaman download sebagai fallback.
+    val pagesToTry = listOf(
+        streamingUrl,
+        downloadUrl
+    ).distinct()
 
-                if (response.url != downloadUrl) {
-                    addCandidate(
-                        response.url,
-                        downloadUrl
-                    )
-                }
+    for (targetUrl in pagesToTry) {
 
-                scanPlayer(
-                    response.document,
-                    response.url
+        try {
+
+            val response = nimegamiHttp.get(targetUrl)
+
+            val finalUrl = response.url
+
+            if (finalUrl != targetUrl) {
+                addCandidate(
+                    finalUrl,
+                    targetUrl
                 )
-
-            } catch (_: Exception) {
-                continue
             }
+
+            scanPlayer(
+                response.document,
+                finalUrl
+            )
+
+        } catch (_: Exception) {
+            continue
         }
+    }
+}
 
         // 5. LOAD EXTRACTORS
         var found = false
