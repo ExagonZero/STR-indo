@@ -7,6 +7,7 @@ import com.lagradost.nicehttp.Requests
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Document
 import java.net.URLEncoder
+import java.net.URL
 
 class Nimegami : MainAPI() {
 
@@ -200,7 +201,6 @@ class Nimegami : MainAPI() {
         }
 
         val doc = nimegamiHttp.get(targetUrl).document
-
         val results = parseAnimeCards(doc)
 
         val hasNext = doc.selectFirst(
@@ -292,30 +292,24 @@ class Nimegami : MainAPI() {
             .distinct()
 
         // EPISODES
-val episodes = mutableListOf<Episode>()
+        val episodeNumbers = doc.select("a[href]")
+            .mapNotNull { element ->
+                Regex("""/download/(\d+)/""")
+                    .find(element.attr("href"))
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    ?.toIntOrNull()
+            }
+            .distinct()
+            .sorted()
 
-val episodeNumbers = doc.select("a[href]")
-    .mapNotNull { element ->
-        Regex("""/download/(\d+)/""")
-            .find(element.attr("href"))
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-    }
-    .distinct()
-    .sorted()
+        val episodes = episodeNumbers.map { number ->
 
-episodeNumbers.forEach { number ->
-
-    episodes.add(
-        newEpisode("$url#episode_$number") {
-            name = "Episode $number"
-            episode = number
+            newEpisode("$url#episode_$number") {
+                name = "Episode $number"
+                episode = number
+            }
         }
-    )
-}
-
-val sortedEpisodes = episodes
 
         // DETECT MOVIE
         val pageText = doc.text()
@@ -327,7 +321,7 @@ val sortedEpisodes = episodes
         )
 
         // MOVIE RESPONSE
-        if (isMovie && sortedEpisodes.isEmpty()) {
+        if (isMovie && episodes.isEmpty()) {
 
             return newMovieLoadResponse(
                 title,
@@ -353,319 +347,11 @@ val sortedEpisodes = episodes
 
             addEpisodes(
                 DubStatus.Subbed,
-                sortedEpisodes
+                episodes
             )
         }
     }
 
-    // VIDEO LINKS
-    
-
-
-override suspend fun loadLinks(
-    data: String,
-    isCasting: Boolean,
-    subtitleCallback: (SubtitleFile) -> Unit,
-    callback: (ExtractorLink) -> Unit
-): Boolean {
-
-    // Ambil nomor episode
-    val episodeNumber = Regex("""#episode_(\d+)""")
-        .find(data)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toIntOrNull()
-        ?: return false
-
-    val pageUrl = data.substringBefore("#")
-
-    var found = false
-
-    val candidates = linkedSetOf<String>()
-
-    // Fungsi normalisasi URL
-    val addCandidate: (String) -> Unit = { raw ->
-
-        val cleaned = raw
-            .replace("\\/", "/")
-            .replace("&amp;", "&")
-            .replace("\\u0026", "&")
-            .trim()
-            .trim('"', '\'', '`')
-            .trimEnd(';', ',', ')', ']')
-
-        val fixed = fixUrlNull(cleaned)
-
-        if (
-            fixed != null &&
-            fixed.startsWith("http") &&
-            !fixed.contains("javascript:", true)
-        ) {
-            candidates.add(fixed)
-        }
-    }
-
-    // 1. Ambil halaman anime
-    val pageDoc = try {
-        nimegamiHttp.get(pageUrl).document
-    } catch (e: Exception) {
-        return false
-    }
-
-    // 2. Cari sumber video langsung
-    pageDoc.select(
-        "iframe[src], iframe[data-src], " +
-        "video[src], video source[src], " +
-        "[data-src], [data-url], " +
-        "[data-embed], [data-player]"
-    ).forEach { element ->
-
-        val raw = element.attr("src")
-            .ifBlank { element.attr("data-src") }
-            .ifBlank { element.attr("data-url") }
-            .ifBlank { element.attr("data-embed") }
-            .ifBlank { element.attr("data-player") }
-
-        addCandidate(raw)
-    }
-
-    // 3. Cari URL video di dalam JavaScript
-    pageDoc.select("script").forEach { script ->
-
-        val content = script.data() + script.html()
-
-        val patterns = listOf(
-            Regex("""https?://[^"'<>\\\s]+"""),
-            Regex("""(?:file|src|url|embed|iframe)\s*[:=]\s*["']([^"']+)["']"""),
-            Regex("""(?:file|src|url|embed|iframe)\s*[:=]\s*`([^`]+)`""")
-        )
-
-        patterns.forEachIndexed { index, pattern ->
-
-            pattern.findAll(content).forEach { match ->
-
-                val raw = if (index == 0) {
-                    match.value
-                } else {
-                    match.groupValues.getOrNull(1).orEmpty()
-                }
-
-                if (
-                    raw.contains(".m3u8", true) ||
-                    raw.contains(".mp4", true) ||
-                    raw.contains("embed", true) ||
-                    raw.contains("player", true) ||
-                    raw.contains("drive", true) ||
-                    raw.contains("vidhide", true) ||
-                    raw.contains("kraken", true)
-                ) {
-                    addCandidate(raw)
-                }
-            }
-        }
-    }
-
-    // 4. Cari link download sesuai episode
-    val downloadLinks = pageDoc.select("a[href*='/download/']")
-        .mapNotNull { element ->
-
-            val href = fixUrlNull(element.attr("href"))
-                ?: return@mapNotNull null
-
-            val match = Regex(
-                """/download/(\d+)/(\d+p)/"""
-            ).find(href) ?: return@mapNotNull null
-
-            val number = match.groupValues[1].toIntOrNull()
-                ?: return@mapNotNull null
-
-            if (number != episodeNumber) {
-                return@mapNotNull null
-            }
-
-            Triple(
-                href,
-                match.groupValues[2],
-                element.text().trim()
-            )
-        }
-        .sortedByDescending {
-            it.second.removeSuffix("p").toIntOrNull() ?: 0
-        }
-
-    // 5. Periksa halaman download
-    for ((downloadUrl, quality, serverName) in downloadLinks) {
-
-        try {
-
-            val response = nimegamiHttp.get(downloadUrl)
-
-            val redirectUrl = response.url
-
-            if (
-                redirectUrl.startsWith("http") &&
-                !redirectUrl.contains("nimegami.id", true)
-            ) {
-                addCandidate(redirectUrl)
-            }
-
-            val downloadDoc = response.document
-
-            downloadDoc.select(
-                "iframe[src], iframe[data-src], " +
-                "video[src], video source[src], " +
-                "[data-src], [data-url], " +
-                "[data-embed], [data-player]"
-            ).forEach { element ->
-
-                val raw = element.attr("src")
-                    .ifBlank { element.attr("data-src") }
-                    .ifBlank { element.attr("data-url") }
-                    .ifBlank { element.attr("data-embed") }
-                    .ifBlank { element.attr("data-player") }
-
-                addCandidate(raw)
-            }
-            //VIDEO LINK
-
-override suspend fun loadLinks(
-    data: String,
-    isCasting: Boolean,
-    subtitleCallback: (SubtitleFile) -> Unit,
-    callback: (ExtractorLink) -> Unit
-): Boolean {
-
-    val episodeNumber = Regex("""#episode_(\d+)""")
-        .find(data)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toIntOrNull()
-        ?: return false
-
-    val pageUrl = data.substringBefore("#")
-
-    val candidates = linkedSetOf<String>()
-    var found = false
-
-    fun addUrl(raw: String, baseUrl: String) {
-        val value = raw
-            .replace("\\/", "/")
-            .replace("&amp;", "&")
-            .replace("\\u0026", "&")
-            .trim()
-            .trim('"', '\'', '`')
-            .trimEnd(';', ',', ')', ']')
-
-        if (
-            value.isBlank() ||
-            value.startsWith("javascript:", true) ||
-            value.startsWith("data:", true)
-        ) return
-
-        val fixed = fixUrlNull(value)
-        if (fixed != null && fixed.startsWith("http")) {
-            candidates.add(fixed)
-        }
-    }
-
-    // 1. Ambil halaman detail
-    val detailDoc = try {
-        nimegamiHttp.get(pageUrl).document
-    } catch (e: Exception) {
-        return false
-    }
-
-    // 2. Cari URL streaming episode
-    val streamingUrls = detailDoc.select("a[href]")
-        .mapNotNull { element ->
-
-            val href = fixUrlNull(element.attr("href"))
-                ?: return@mapNotNull null
-
-            val match = Regex(
-                """/streaming/(\d+)/(\d+p)/"""
-            ).find(href) ?: return@mapNotNull null
-
-            val number = match.groupValues[1].toIntOrNull()
-                ?: return@mapNotNull null
-
-            if (number != episodeNumber) {
-                return@mapNotNull null
-            }
-
-            Triple(
-                href,
-                match.groupValues[2],
-                element.text().trim()
-            )
-        }
-        .distinctBy { it.first }
-        .sortedByDescending {
-            it.second.removeSuffix("p").toIntOrNull() ?: 0
-        }
-
-    // 3. Jika link tidak ditemukan, jangan langsung berhenti.
-    // Periksa link download sebagai fallback.
-    val downloadUrls = detailDoc.select("a[href*='/download/']")
-        .mapNotNull { element ->
-
-            val href = fixUrlNull(element.attr("href"))
-                ?: return@mapNotNull null
-
-            val match = Regex(
-                """/download/(\d+)/(\d+p)/"""
-            ).find(href) ?: return@mapNotNull null
-
-            if (
-                match.groupValues[1].toIntOrNull() != episodeNumber
-            ) return@mapNotNull null
-
-            Triple(
-                href,
-                match.groupValues[2],
-                element.text().trim()
-            )
-        }
-
-    val targets = (streamingUrls + downloadUrls)
-        .distinctBy { it.first }
-        .sortedByDescending {
-            it.second.removeSuffix("p").toIntOrNull() ?: 0
-        }
-
-    // 4. Kunjungi setiap halaman player
-    for ((targetUrl, quality, serverName) in targets) {
-
-        try {
-
-            val response = nimegamiHttp.get(targetUrl)
-            val playerDoc = response.document
-
-            // Redirect
-            if (
-                response.url.startsWith("http") &&
-                !response.url.contains("nimegami.id", true)
-            ) {
-                candidates.add(response.url)
-            }
-
-            // 5. Cari iframe dan video
-            playerDoc.select(
-                "iframe[src], iframe[data-src], " +
-                "video[src], video source[src], " +
-                "[data-src], [data-url], " +
-                "[data-embed], [data-player]"
-            ).forEach { element ->
-
-                val raw = element.attr("src")
-                    .ifBlank { element.attr("data-src") }
-                    .ifBlank { element.attr("data-url") }
-                    .ifBlank { element.attr("data-embed") }
-                    .ifBlank { element.attr("data-player") }
-
-
-    // VIDEO LINKS
-    
     // VIDEO LINKS
     override suspend fun loadLinks(
         data: String,
@@ -683,10 +369,14 @@ override suspend fun loadLinks(
 
         val pageUrl = data.substringBefore("#")
 
-        // URL kandidat dan referer asalnya
         val candidates = linkedMapOf<String, String>()
 
-        fun addCandidate(raw: String, baseUrl: String) {
+        // NORMALIZE URL
+        fun addCandidate(
+            raw: String,
+            baseUrl: String
+        ) {
+
             val cleaned = raw
                 .replace("\\/", "/")
                 .replace("&amp;", "&")
@@ -702,35 +392,29 @@ override suspend fun loadLinks(
             ) return
 
             val resolved = try {
-                java.net.URL(
-                    java.net.URL(baseUrl),
-                    cleaned
-                ).toString()
+                URL(URL(baseUrl), cleaned).toString()
             } catch (_: Exception) {
                 return
             }
 
-            val isVideo = resolved.contains(".m3u8", true) ||
-                resolved.contains(".mp4", true) ||
-                resolved.contains(".mpd", true)
-
-            val isExternal = !resolved.contains(
-                "nimegami.id",
-                true
-            )
-
-            if (resolved.startsWith("http") && (isExternal || isVideo)) {
-                candidates.putIfAbsent(resolved, baseUrl)
+            if (
+                resolved.startsWith("http") &&
+                !resolved.contains("nimegami.id", true)
+            ) {
+                candidates.putIfAbsent(
+                    resolved,
+                    baseUrl
+                )
             }
         }
 
-        // Memeriksa halaman player
+        // SCAN PLAYER PAGE
         fun scanPlayer(
             doc: Document,
             baseUrl: String
         ) {
 
-            // 1. Iframe dan video
+            // IFRAME AND VIDEO
             doc.select(
                 "iframe[src], iframe[data-src], " +
                 "video[src], video source[src], " +
@@ -747,133 +431,7 @@ override suspend fun loadLinks(
                 addCandidate(raw, baseUrl)
             }
 
-            // 2. Link eksternal
-            doc.select("a[href]").forEach { element ->
-
-                val href = element.attr("abs:href")
-                    .ifBlank { element.attr("href") }
-
-                if (
-                    href.contains("hianime", true) ||
-                    href.contains("player", true) ||
-                    href.contains("stream", true) ||
-                    href.contains("vid", true) ||
-                    href.contains("embed", true)
-                ) {
-                    addCandidate(href, baseUrl)
-                }
-            }
-
-            // 3. URL dalam JavaScript
-            doc.select("script").forEach { script ->
-
-                val content = script.data() + script.html()
-
-                val patterns = listOf(
-                    Regex("""https?://[^"'<>\\\s]+"""),
-                    Regex(
-                        """(?:file|src|url|embed|iframe)\s*[:=]\s*["']([^"']+)["']"""
-                    ),
-                    Regex(
-                        """(?:file|src|url|embed|iframe)\s*[:=]\s*`([^`]+)`"""
-                    )
-                )
-
-                patterns.forEachIndexed { index, pattern ->
-
-                    pattern.findAll(content).forEach { match ->
-
-                        val raw = if (index == 0) {
-                            match.value
-                        } else {
-                            match.groupValues.getOrNull(1).orEmpty()
-                        }
-
-                        if (
-                            raw.contains("hianime", true) ||
-                            raw.contains("player", true) ||
-                            raw.contains("embed", true) ||
-                            raw.contains("stream", true) ||
-                            raw.contains(".m3u8", true) ||
-                            raw.contains(".mp4", true)
-
-    // VIDEO LINKS
-    override suspend fun loadLinks(
-        data: String,
-        isCasting: Boolean,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-
-        val episodeNumber = Regex("""#episode_(\d+)""")
-            .find(data)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-            ?: return false
-
-        val pageUrl = data.substringBefore("#")
-        val candidates = linkedMapOf<String, String>()
-
-        // Normalisasi URL
-        fun addCandidate(raw: String, baseUrl: String) {
-            val cleaned = raw
-                .replace("\\/", "/")
-                .replace("&amp;", "&")
-                .replace("\\u0026", "&")
-                .trim()
-                .trim('"', '\'', '`')
-                .trimEnd(';', ',', ')', ']')
-
-            if (
-                cleaned.isBlank() ||
-                cleaned.startsWith("javascript:", true) ||
-                cleaned.startsWith("data:", true)
-            ) return
-
-            val resolved = try {
-                java.net.URL(
-                    java.net.URL(baseUrl),
-                    cleaned
-                ).toString()
-            } catch (_: Exception) {
-                return
-            }
-
-            if (
-                resolved.startsWith("http") &&
-                (
-                    !resolved.contains("nimegami.id", true) ||
-                    resolved.contains(".m3u8", true) ||
-                    resolved.contains(".mp4", true) ||
-                    resolved.contains(".mpd", true)
-                )
-            ) {
-                candidates.putIfAbsent(resolved, baseUrl)
-            }
-        }
-
-        // Scan halaman player
-        fun scanPlayer(doc: Document, baseUrl: String) {
-
-            // Iframe dan video
-            doc.select(
-                "iframe[src], iframe[data-src], " +
-                "video[src], video source[src], " +
-                "source[src], [data-src], [data-url], " +
-                "[data-embed], [data-player]"
-            ).forEach { element ->
-
-                val raw = element.attr("src")
-                    .ifBlank { element.attr("data-src") }
-                    .ifBlank { element.attr("data-url") }
-                    .ifBlank { element.attr("data-embed") }
-                    .ifBlank { element.attr("data-player") }
-
-                addCandidate(raw, baseUrl)
-            }
-
-            // Link player
+            // PLAYER LINKS
             doc.select("a[href]").forEach { element ->
 
                 val href = element.attr("abs:href")
@@ -888,7 +446,7 @@ override suspend fun loadLinks(
                 }
             }
 
-            // JavaScript
+            // JAVASCRIPT
             doc.select("script").forEach { script ->
 
                 val content = script.data() + script.html()
@@ -928,14 +486,14 @@ override suspend fun loadLinks(
             }
         }
 
-        // 1. Ambil halaman detail
+        // 1. GET DETAIL PAGE
         val detailDoc = try {
             nimegamiHttp.get(pageUrl).document
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             return false
         }
 
-        // 2. Ambil link download sesuai episode
+        // 2. FIND DOWNLOAD LINKS
         val downloadLinks = detailDoc.select("a[href]")
             .mapNotNull { element ->
 
@@ -944,9 +502,11 @@ override suspend fun loadLinks(
 
                 val match = Regex(
                     """/download/(\d+)/(\d+p)/([^/?#]+)"""
-                ).find(href) ?: return@mapNotNull null
+                ).find(href)
+                    ?: return@mapNotNull null
 
-                val number = match.groupValues[1].toIntOrNull()
+                val number = match.groupValues[1]
+                    .toIntOrNull()
                     ?: return@mapNotNull null
 
                 if (number != episodeNumber) {
@@ -961,13 +521,14 @@ override suspend fun loadLinks(
             }
             .distinctBy { it.first }
             .sortedByDescending {
-                it.second.removeSuffix("p").toIntOrNull() ?: 0
+                it.second.removeSuffix("p")
+                    .toIntOrNull() ?: 0
             }
 
-        // 3. Scan halaman detail
+        // 3. SCAN DETAIL PAGE
         scanPlayer(detailDoc, pageUrl)
 
-        // 4. Buka halaman download
+        // 4. OPEN DOWNLOAD PAGES
         for ((downloadUrl, quality, server) in downloadLinks) {
 
             try {
@@ -975,7 +536,10 @@ override suspend fun loadLinks(
                 val response = nimegamiHttp.get(downloadUrl)
 
                 if (response.url != downloadUrl) {
-                    addCandidate(response.url, downloadUrl)
+                    addCandidate(
+                        response.url,
+                        downloadUrl
+                    )
                 }
 
                 scanPlayer(
@@ -983,12 +547,12 @@ override suspend fun loadLinks(
                     response.url
                 )
 
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 continue
             }
         }
 
-        // 5. Jalankan extractor CloudStream
+        // 5. LOAD EXTRACTORS
         var found = false
 
         for ((candidate, referer) in candidates) {
@@ -1006,16 +570,11 @@ override suspend fun loadLinks(
                     found = true
                 }
 
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 continue
             }
         }
 
         return found
     }
-
 }
-
-
-
-
