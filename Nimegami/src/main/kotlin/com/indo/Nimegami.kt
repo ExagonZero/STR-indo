@@ -796,6 +796,130 @@ override suspend fun loadLinks(
                             raw.contains("stream", true) ||
                             raw.contains(".m3u8", true) ||
                             raw.contains(".mp4", true)
+
+    // VIDEO LINKS
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+
+        val episodeNumber = Regex("""#episode_(\d+)""")
+            .find(data)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+            ?: return false
+
+        val pageUrl = data.substringBefore("#")
+        val candidates = linkedMapOf<String, String>()
+
+        // Normalisasi URL
+        fun addCandidate(raw: String, baseUrl: String) {
+            val cleaned = raw
+                .replace("\\/", "/")
+                .replace("&amp;", "&")
+                .replace("\\u0026", "&")
+                .trim()
+                .trim('"', '\'', '`')
+                .trimEnd(';', ',', ')', ']')
+
+            if (
+                cleaned.isBlank() ||
+                cleaned.startsWith("javascript:", true) ||
+                cleaned.startsWith("data:", true)
+            ) return
+
+            val resolved = try {
+                java.net.URL(
+                    java.net.URL(baseUrl),
+                    cleaned
+                ).toString()
+            } catch (_: Exception) {
+                return
+            }
+
+            if (
+                resolved.startsWith("http") &&
+                (
+                    !resolved.contains("nimegami.id", true) ||
+                    resolved.contains(".m3u8", true) ||
+                    resolved.contains(".mp4", true) ||
+                    resolved.contains(".mpd", true)
+                )
+            ) {
+                candidates.putIfAbsent(resolved, baseUrl)
+            }
+        }
+
+        // Scan halaman player
+        fun scanPlayer(doc: Document, baseUrl: String) {
+
+            // Iframe dan video
+            doc.select(
+                "iframe[src], iframe[data-src], " +
+                "video[src], video source[src], " +
+                "source[src], [data-src], [data-url], " +
+                "[data-embed], [data-player]"
+            ).forEach { element ->
+
+                val raw = element.attr("src")
+                    .ifBlank { element.attr("data-src") }
+                    .ifBlank { element.attr("data-url") }
+                    .ifBlank { element.attr("data-embed") }
+                    .ifBlank { element.attr("data-player") }
+
+                addCandidate(raw, baseUrl)
+            }
+
+            // Link player
+            doc.select("a[href]").forEach { element ->
+
+                val href = element.attr("abs:href")
+
+                if (
+                    href.contains("hianime", true) ||
+                    href.contains("embed", true) ||
+                    href.contains("player", true) ||
+                    href.contains("stream", true)
+                ) {
+                    addCandidate(href, baseUrl)
+                }
+            }
+
+            // JavaScript
+            doc.select("script").forEach { script ->
+
+                val content = script.data() + script.html()
+
+                val patterns = listOf(
+                    Regex("""https?://[^"'<>\\\s]+"""),
+                    Regex(
+                        """(?:file|src|url|embed|iframe)\s*[:=]\s*["']([^"']+)["']"""
+                    ),
+                    Regex(
+                        """(?:file|src|url|embed|iframe)\s*[:=]\s*`([^`]+)`"""
+                    )
+                )
+
+                patterns.forEachIndexed { index, pattern ->
+
+                    pattern.findAll(content).forEach { match ->
+
+                        val raw = if (index == 0) {
+                            match.value
+                        } else {
+                            match.groupValues.getOrNull(1).orEmpty()
+                        }
+
+                        if (
+                            raw.contains("hianime", true) ||
+                            raw.contains("embed", true) ||
+                            raw.contains("player", true) ||
+                            raw.contains("stream", true) ||
+                            raw.contains(".m3u8", true) ||
+                            raw.contains(".mp4", true)
                         ) {
                             addCandidate(raw, baseUrl)
                         }
@@ -811,7 +935,7 @@ override suspend fun loadLinks(
             return false
         }
 
-        // 2. Cari link download sesuai episode
+        // 2. Ambil link download sesuai episode
         val downloadLinks = detailDoc.select("a[href]")
             .mapNotNull { element ->
 
@@ -840,22 +964,20 @@ override suspend fun loadLinks(
                 it.second.removeSuffix("p").toIntOrNull() ?: 0
             }
 
-        // 3. Periksa player yang tertanam di halaman detail
+        // 3. Scan halaman detail
         scanPlayer(detailDoc, pageUrl)
 
-        // 4. Kunjungi setiap link download
+        // 4. Buka halaman download
         for ((downloadUrl, quality, server) in downloadLinks) {
 
             try {
 
                 val response = nimegamiHttp.get(downloadUrl)
 
-                // Periksa alamat setelah redirect
                 if (response.url != downloadUrl) {
                     addCandidate(response.url, downloadUrl)
                 }
 
-                // Periksa HTML halaman download/player
                 scanPlayer(
                     response.document,
                     response.url
@@ -866,7 +988,7 @@ override suspend fun loadLinks(
             }
         }
 
-        // 5. Kirim kandidat ke extractor CloudStream
+        // 5. Jalankan extractor CloudStream
         var found = false
 
         for ((candidate, referer) in candidates) {
@@ -891,9 +1013,6 @@ override suspend fun loadLinks(
 
         return found
     }
-
-
-
 
 }
 
