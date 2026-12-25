@@ -289,7 +289,7 @@ class MovieBox : MainAPI() {
             this.score = Score.from10(imdbRating)
         }
     }
-}
+
 
     override suspend fun loadLinks(
         data: String,
