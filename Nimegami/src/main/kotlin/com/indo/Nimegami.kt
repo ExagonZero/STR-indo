@@ -539,70 +539,30 @@ class Nimegami : MainAPI() {
                 continue
             }
 
-override suspend fun loadLinks(
-    data: String,
-    isCasting: Boolean,
-    subtitleCallback: (SubtitleFile) -> Unit,
-    callback: (ExtractorLink) -> Unit
-): Boolean {
 
-    val episodeNumber = Regex("""#episode_(\d+)""")
-        .find(data)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?.toIntOrNull()
-        ?: return false
+    // VIDEO LINKS
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
 
-    val pageUrl = data.substringBefore("#")
+        val episodeNumber = Regex("""#episode_(\d+)""")
+            .find(data)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toIntOrNull()
+            ?: return false
 
-    return try {
-
-        // 1. OPEN ANIME DETAIL PAGE
-        val detailDoc = nimegamiHttp.get(pageUrl).document
-
-        // 2. FIND EPISODE STREAMING LINKS
-        val episodeLinks = detailDoc.select("a[href]")
-            .mapNotNull { element ->
-
-                val href = element.attr("abs:href")
-
-                val match = Regex(
-                    """/(?:streaming|download)/(\d+)/(\d+p)/([^/?#]+)"""
-                ).find(href)
-                    ?: return@mapNotNull null
-
-                val number = match.groupValues[1]
-                    .toIntOrNull()
-                    ?: return@mapNotNull null
-
-                if (number != episodeNumber) {
-                    return@mapNotNull null
-                }
-
-                Triple(
-                    href,
-                    match.groupValues[2],
-                    element.text().trim()
-                )
-            }
-            .distinctBy { it.first }
-            .sortedByDescending {
-                it.second.removeSuffix("p")
-                    .toIntOrNull() ?: 0
-            }
-
-        if (episodeLinks.isEmpty()) return false
-
-        // 3. STORE VIDEO LINKS
+        val pageUrl = data.substringBefore("#")
         val videoLinks = linkedMapOf<String, Pair<String, Int>>()
 
-        // 4. READ VIDEO FROM PLAYER PAGE
         fun extractVideo(
             doc: Document,
             referer: String,
             fallbackQuality: Int
         ) {
-
             val player = doc.selectFirst("#player")
 
             val videoUrl = player
@@ -623,124 +583,156 @@ override suspend fun loadLinks(
                 ?.toIntOrNull()
                 ?: fallbackQuality
 
+            val cleanUrl = videoUrl
+                .replace("\\/", "/")
+                .replace("&amp;", "&")
+                .trim()
+
+            if (!cleanUrl.startsWith("http")) return
+
             videoLinks.putIfAbsent(
-                videoUrl,
+                cleanUrl,
                 Pair(referer, quality)
             )
         }
 
-        // 5. OPEN EACH STREAMING PAGE
-        for ((originalUrl, qualityName, _) in episodeLinks) {
+        try {
+            // Ambil halaman detail anime
+            val detailDoc = nimegamiHttp.get(pageUrl).document
 
-            val streamingUrl = originalUrl.replace(
-                "/download/",
-                "/streaming/"
-            )
+            // Cari halaman streaming episode yang diminta
+            val episodeLinks = detailDoc.select("a[href]")
+                .mapNotNull { element ->
 
-            try {
+                    val href = element.attr("abs:href")
+                        .ifBlank { element.attr("href") }
 
-                val response = nimegamiHttp.get(streamingUrl)
+                    val match = Regex(
+                        """/(?:streaming|download)/(\d+)/(\d+p)/([^/?#]+)"""
+                    ).find(href) ?: return@mapNotNull null
 
-                val streamDoc = response.document
-                val finalUrl = response.url
+                    val number = match.groupValues[1]
+                        .toIntOrNull()
+                        ?: return@mapNotNull null
 
-                val currentQuality = qualityName
-                    .removeSuffix("p")
-                    .toIntOrNull() ?: 720
+                    if (number != episodeNumber) {
+                        return@mapNotNull null
+                    }
 
-                // EXTRACT CURRENT QUALITY
-                extractVideo(
-                    streamDoc,
-                    finalUrl,
-                    currentQuality
+                    Triple(
+                        href,
+                        match.groupValues[2]
+                            .removeSuffix("p")
+                            .toIntOrNull() ?: 0,
+                        element.text().trim()
+                    )
+                }
+                .distinctBy { it.first }
+                .sortedByDescending { it.second }
+
+            if (episodeLinks.isEmpty()) return false
+
+            // Buka halaman streaming
+            for ((originalUrl, quality, _) in episodeLinks) {
+
+                val streamingUrl = originalUrl.replace(
+                    "/download/",
+                    "/streaming/"
                 )
 
-                // 6. READ QUALITY OPTIONS
-                val qualities = streamDoc.select(
-                    "#qualityPanel .quality-option"
-                )
+                try {
+                    val response = nimegamiHttp.get(streamingUrl)
+                    val streamDoc = response.document
+                    val finalUrl = response.url
 
-                for (item in qualities) {
-
-                    val qualityUrl = item.attr(
-                        "data-quality-url"
+                    // Ambil video dari player utama
+                    extractVideo(
+                        streamDoc,
+                        finalUrl,
+                        quality
                     )
 
-                    val qualityText = item.text()
-                        .replace("HD", "")
-                        .trim()
+                    // Cari pilihan resolusi lainnya
+                    val qualityOptions = streamDoc.select(
+                        "#qualityPanel .quality-option"
+                    )
 
-                    if (qualityUrl.isBlank()) continue
+                    for (option in qualityOptions) {
 
-                    val qualityNumber = qualityText
-                        .removeSuffix("p")
-                        .toIntOrNull() ?: continue
+                        val qualityUrl = option.attr("data-quality-url")
+                            .ifBlank { option.attr("href") }
+                            .ifBlank { option.attr("data-href") }
 
-                    // RESOLVE RELATIVE URL
-                    val targetUrl = try {
-                        URL(
-                            URL(finalUrl),
-                            qualityUrl
-                        ).toString()
-                    } catch (_: Exception) {
-                        continue
-                    }
+                        if (qualityUrl.isBlank()) continue
 
-                    if (targetUrl == finalUrl) continue
+                        val qualityNumber = Regex("""(\d{3,4})p""")
+                            .find(qualityUrl)
+                            ?.groupValues
+                            ?.getOrNull(1)
+                            ?.toIntOrNull()
+                            ?: option.text()
+                                .replace(Regex("""[^0-9]"""), "")
+                                .toIntOrNull()
+                            ?: quality
 
-                    try {
+                        val targetUrl = try {
+                            URL(URL(finalUrl), qualityUrl).toString()
+                        } catch (_: Exception) {
+                            continue
+                        }
 
-                        val qualityResponse = nimegamiHttp.get(
-                            targetUrl,
-                            headers = mapOf(
-                                "Referer" to finalUrl
+                        if (targetUrl == finalUrl) continue
+
+                        try {
+                            val qualityResponse = nimegamiHttp.get(
+                                targetUrl,
+                                headers = mapOf(
+                                    "Referer" to finalUrl
+                                )
                             )
-                        )
 
-                        extractVideo(
-                            qualityResponse.document,
-                            qualityResponse.url,
-                            qualityNumber
-                        )
+                            extractVideo(
+                                qualityResponse.document,
+                                qualityResponse.url,
+                                qualityNumber
+                            )
 
-                    } catch (_: Exception) {
-                        continue
+                        } catch (_: Exception) {
+                            continue
+                        }
                     }
-                }
 
-            } catch (_: Exception) {
-                continue
+                } catch (_: Exception) {
+                    continue
+                }
             }
+
+            // Kirim tautan video ke CloudStream
+            var found = false
+
+            for ((videoUrl, info) in videoLinks) {
+                val referer = info.first
+                val quality = info.second
+
+                callback(
+                    newExtractorLink(
+                        "Nimegami",
+                        "Nimegami ${quality}p",
+                        videoUrl
+                    ) {
+                        this.referer = referer
+                        this.quality = quality
+                    }
+                )
+
+                found = true
+            }
+
+            return found
+
+        } catch (e: Exception) {
+            return false
         }
-
-        // 7. SEND LINKS TO CLOUDSTREAM
-        var found = false
-
-        for ((videoUrl, info) in videoLinks) {
-
-            val referer = info.first
-            val quality = info.second
-
-            callback(
-                newExtractorLink(
-                    "Nimegami",
-                    "Nimegami ${quality}p",
-                    videoUrl,
-                    ExtractorLinkType.VIDEO
-                ) {
-                    this.referer = referer
-                    this.quality = quality
-                }
-            )
-
-            found = true
-        }
-
-        return found
-
-    } catch (e: Exception) {
-        false
     }
-}
 
 }
