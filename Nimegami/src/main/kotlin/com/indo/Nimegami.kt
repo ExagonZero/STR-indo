@@ -538,70 +538,174 @@ class Nimegami : MainAPI() {
             } catch (_: Exception) {
                 continue
             }
+
+override suspend fun loadLinks(
+    data: String,
+    isCasting: Boolean,
+    subtitleCallback: (SubtitleFile) -> Unit,
+    callback: (ExtractorLink) -> Unit
+): Boolean {
+
+    val episodeNumber = Regex("""#episode_(\d+)""")
+        .find(data)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.toIntOrNull()
+        ?: return false
+
+    val pageUrl = data.substringBefore("#")
+
+    return try {
+
+        // 1. OPEN ANIME DETAIL PAGE
+        val detailDoc = nimegamiHttp.get(pageUrl).document
+
+        // 2. FIND EPISODE STREAMING LINKS
+        val episodeLinks = detailDoc.select("a[href]")
+            .mapNotNull { element ->
+
+                val href = element.attr("abs:href")
+
+                val match = Regex(
+                    """/(?:streaming|download)/(\d+)/(\d+p)/([^/?#]+)"""
+                ).find(href)
+                    ?: return@mapNotNull null
+
+                val number = match.groupValues[1]
+                    .toIntOrNull()
+                    ?: return@mapNotNull null
+
+                if (number != episodeNumber) {
+                    return@mapNotNull null
+                }
+
+                Triple(
+                    href,
+                    match.groupValues[2],
+                    element.text().trim()
+                )
+            }
+            .distinctBy { it.first }
+            .sortedByDescending {
+                it.second.removeSuffix("p")
+                    .toIntOrNull() ?: 0
+            }
+
+        if (episodeLinks.isEmpty()) return false
+
+        // 3. STORE VIDEO LINKS
+        val videoLinks = linkedMapOf<String, Pair<String, Int>>()
+
+        // 4. READ VIDEO FROM PLAYER PAGE
+        fun extractVideo(
+            doc: Document,
+            referer: String,
+            fallbackQuality: Int
+        ) {
+
+            val player = doc.selectFirst("#player")
+
+            val videoUrl = player
+                ?.attr("data-src")
+                ?.takeIf { it.isNotBlank() }
+                ?: doc.selectFirst("video source[src]")
+                    ?.attr("src")
+                    ?.takeIf { it.isNotBlank() }
+                ?: doc.selectFirst("video[src]")
+                    ?.attr("src")
+                    ?.takeIf { it.isNotBlank() }
+
+            if (videoUrl.isNullOrBlank()) return
+
+            val quality = player
+                ?.attr("data-quality")
+                ?.removeSuffix("p")
+                ?.toIntOrNull()
+                ?: fallbackQuality
+
+            videoLinks.putIfAbsent(
+                videoUrl,
+                Pair(referer, quality)
+            )
         }
 
-        // SEND VIDEO LINKS TO CLOUDSTREAM
-        var found = false
+        // 5. OPEN EACH STREAMING PAGE
+        for ((originalUrl, qualityName, _) in episodeLinks) {
 
-        for ((videoUrl, info) in videoLinks) {
-
-            val referer = info.first
-            val quality = info.second
+            val streamingUrl = originalUrl.replace(
+                "/download/",
+                "/streaming/"
+            )
 
             try {
 
-                val host = URL(videoUrl).host
+                val response = nimegamiHttp.get(streamingUrl)
 
-                val isMoldocloud = host.contains(
-                    "moldocloud.com",
-                    ignoreCase = true
+                val streamDoc = response.document
+                val finalUrl = response.url
+
+                val currentQuality = qualityName
+                    .removeSuffix("p")
+                    .toIntOrNull() ?: 720
+
+                // EXTRACT CURRENT QUALITY
+                extractVideo(
+                    streamDoc,
+                    finalUrl,
+                    currentQuality
                 )
 
-                val isDirectVideo = videoUrl.contains(
-                    ".mp4",
-                    ignoreCase = true
-                ) || videoUrl.contains(
-                    ".m3u8",
-                    ignoreCase = true
+                // 6. READ QUALITY OPTIONS
+                val qualities = streamDoc.select(
+                    "#qualityPanel .quality-option"
                 )
 
-                if (isMoldocloud || isDirectVideo) {
+                for (item in qualities) {
 
-                    callback(
-                        newExtractorLink(
-                            "Nimegami",
-                            "Moldocloud ${quality}p",
-                            videoUrl,
-                            ExtractorLinkType.VIDEO
-                        ) {
-                            this.referer = referer
-                            this.quality = quality
-                        }
+                    val qualityUrl = item.attr(
+                        "data-quality-url"
                     )
 
-                    found = true
-                    continue
-                }
+                    val qualityText = item.text()
+                        .replace("HD", "")
+                        .trim()
 
-                // OTHER EXTERNAL EXTRACTORS
-                if (
-                    host.equals(
-                        URL(mainUrl).host,
-                        ignoreCase = true
-                    )
-                ) {
-                    continue
-                }
+                    if (qualityUrl.isBlank()) continue
 
-                val loaded = loadExtractor(
-                    videoUrl,
-                    referer,
-                    subtitleCallback,
-                    callback
-                )
+                    val qualityNumber = qualityText
+                        .removeSuffix("p")
+                        .toIntOrNull() ?: continue
 
-                if (loaded) {
-                    found = true
+                    // RESOLVE RELATIVE URL
+                    val targetUrl = try {
+                        URL(
+                            URL(finalUrl),
+                            qualityUrl
+                        ).toString()
+                    } catch (_: Exception) {
+                        continue
+                    }
+
+                    if (targetUrl == finalUrl) continue
+
+                    try {
+
+                        val qualityResponse = nimegamiHttp.get(
+                            targetUrl,
+                            headers = mapOf(
+                                "Referer" to finalUrl
+                            )
+                        )
+
+                        extractVideo(
+                            qualityResponse.document,
+                            qualityResponse.url,
+                            qualityNumber
+                        )
+
+                    } catch (_: Exception) {
+                        continue
+                    }
                 }
 
             } catch (_: Exception) {
@@ -609,6 +713,34 @@ class Nimegami : MainAPI() {
             }
         }
 
+        // 7. SEND LINKS TO CLOUDSTREAM
+        var found = false
+
+        for ((videoUrl, info) in videoLinks) {
+
+            val referer = info.first
+            val quality = info.second
+
+            callback(
+                newExtractorLink(
+                    "Nimegami",
+                    "Nimegami ${quality}p",
+                    videoUrl,
+                    ExtractorLinkType.VIDEO
+                ) {
+                    this.referer = referer
+                    this.quality = quality
+                }
+            )
+
+            found = true
+        }
+
         return found
+
+    } catch (e: Exception) {
+        false
     }
+}
+
 }
