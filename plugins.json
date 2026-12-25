@@ -1,0 +1,575 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://anichin.moe&sz=%size%",
+        "fileHash": "sha256-5294fb1ba12137befa5957edbc22e7b28f81382dd2cd5232896632ab1cfe5498",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 39884,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 3,
+        "internalName": "Anichin",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Anichin.cs3",
+        "name": "Anichin"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://animasuid.com&sz=%size%",
+        "fileHash": "sha256-cd47b5816459655678b38690db8a463f29a3f4086415faad200817d610aba9a1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 14754,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 2,
+        "internalName": "Animasu",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Animasu.cs3",
+        "name": "Animasu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://anime-indo.lol&sz=%size%",
+        "fileHash": "sha256-895721489db7c7e148be474e0b8c074b4f1f6d021582a7e74f9b4de51c5738ff",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 23108,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime",
+            "Movie"
+        ],
+        "version": 2,
+        "internalName": "AnimeIndo",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/AnimeIndo.cs3",
+        "name": "AnimeIndo"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://arrowtv.net&sz=%size%",
+        "fileHash": "sha256-ff2b668e705d412bd2deaad2514da8375b0fdb3790bf36bd8f8c07506ab727d8",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 22158,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 1,
+        "internalName": "ArrowTV",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/ArrowTV.cs3",
+        "name": "ArrowTV"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://blurayufr.site&sz=%size%",
+        "fileHash": "sha256-7dfb532eaec5cd7ee0ad6d41292c55587a1724aa24ab1031c5312c886a536cf6",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 27993,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 1,
+        "internalName": "BlurayUFR",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/BlurayUFR.cs3",
+        "name": "BlurayUFR"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://ca3d.site&sz=%size%",
+        "fileHash": "sha256-314e7628a7efec6e0c323b225c3009e27b971631a140b619085e6765b4580b89",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 29969,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 1,
+        "internalName": "CA3D",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/CA3D.cs3",
+        "name": "CA3D"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://donghive.vip&sz=%size%",
+        "fileHash": "sha256-836fa09519a8ac309688481b7baac6e539038393b29b2edb8268a52b002d9f3a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 25108,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 4,
+        "internalName": "Donghub",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Donghub.cs3",
+        "name": "Donghub"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://gfymultimedx.online&sz=%size%",
+        "fileHash": "sha256-488d12386ff62cb0a3925e2c02f42721ee36d40c0962188600db327ea6ef80a4",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 23769,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "Anime"
+        ],
+        "version": 1,
+        "internalName": "GfyMultimedx",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/GfyMultimedx.cs3",
+        "name": "GfyMultimedx"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://hanime.tv&sz=%size%",
+        "fileHash": "sha256-080d92dd124103a551d7259b6f3d5bf02821ca4084c9e23c2ff3e8f4d8503abb",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 26902,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "NSFW"
+        ],
+        "version": 4,
+        "internalName": "Hanime",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Hanime.cs3",
+        "name": "Hanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://z3.idlixku.com&sz=%size%",
+        "fileHash": "sha256-0497a6ce1fa057aba30f8df740d2407e43c05d9a386121aad094462fb0bab2cd",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 65498,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 10,
+        "internalName": "Idlix",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Idlix.cs3",
+        "name": "Idlix"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://kuramanime.ink&sz=%size%",
+        "fileHash": "sha256-a2269ce649a81352bae8f08ed7ac0b341eecc3b4962b7330d852560c254c4805",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 27918,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 6,
+        "internalName": "Kuramanime",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Kuramanime.cs3",
+        "name": "Kuramanime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://kuronime.sbs&sz=%size%",
+        "fileHash": "sha256-cdd7dd4a41ef1bedd2c431388a29ea41fa5cbd628a08f6664e8da4d920e2909e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 29530,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 4,
+        "internalName": "Kuronime",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Kuronime.cs3",
+        "name": "Kuronime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://server-1.layar.asia&sz=%size%",
+        "fileHash": "sha256-4b0714463ead0bbb2f8a5b6384faa01893320bf511cd9224dff26f855dd7e61b",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 40397,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "AsianDrama"
+        ],
+        "version": 3,
+        "internalName": "LayarAsia",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/LayarAsia.cs3",
+        "name": "LayarAsia"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://tv14.lk21official.cc&sz=%size%",
+        "fileHash": "sha256-bec18deef5cd96a23a25d3322f932254c99dbc4e0b64d23d4bb7698d9b4a4ad6",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 37662,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExagonZero"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 8,
+        "internalName": "LK21",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/LK21.cs3",
+        "name": "LK21"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://themoviebox.org&sz=%size%",
+        "fileHash": "sha256-0d7b46b2c8a7cadd51899ca1507b8c7d64959c1c29f0fe98cb756cfcb1b71316",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 40911,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Anime",
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 5,
+        "internalName": "MovieBox",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/MovieBox.cs3",
+        "name": "MovieBox"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://nekopoi.care&sz=%size%",
+        "fileHash": "sha256-96a116a0eeb1cf89f19e013c4b482e65b23c816ae287d6a7d374ae243ae3471e",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 27720,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "NSFW"
+        ],
+        "version": 2,
+        "internalName": "Nekopoi",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Nekopoi.cs3",
+        "name": "Nekopoi"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://new39.ngefilm.site&sz=%size%",
+        "fileHash": "sha256-53315dc34558274ba1d363c7a7d0bbf3217e65d60fb8c14f880c3a327edf500c",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 34313,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "AsianDrama"
+        ],
+        "version": 1,
+        "internalName": "Ngefilm",
+        "description": "Film dan series dari Ngefilm21",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Ngefilm.cs3",
+        "name": "Ngefilm"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://nimegami.id&sz=%size%",
+        "fileHash": "sha256-7ce3a35270208ef97dbfb69f7b4fdd2c86310db10914e930fc1bb13d2f9708c1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 26110,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 2,
+        "internalName": "Nimegami",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Nimegami.cs3",
+        "name": "Nimegami"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://oploverz.ch&sz=%size%",
+        "fileHash": "sha256-f9fa99cfa801e46b4e47d5b562e6016313e6eacdff902c93cb5a9d30781d29d4",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 33972,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 3,
+        "internalName": "Oploverz",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Oploverz.cs3",
+        "name": "Oploverz"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://oppadrama.io&sz=%size%",
+        "fileHash": "sha256-b62f7216448de525f6f1862437f85f6db2e72f4283c4bdd025c0d7846a816374",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 35826,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AsianDrama",
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 1,
+        "internalName": "Oppadrama",
+        "description": "Drama Asia dari Oppadrama",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Oppadrama.cs3",
+        "name": "Oppadrama"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://otakudesu.Show&sz=%size%",
+        "fileHash": "sha256-c52dee21d69e27cc333e99fe6ce601e2a2c44f1157834fa1a8a20e9980bff512",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 39473,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExagonZero"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 2,
+        "internalName": "Otakudesu",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Otakudesu.cs3",
+        "name": "Otakudesu"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://pahe.ink&sz=%size%",
+        "fileHash": "sha256-c29c3bc3de4aca5a17ca21af0437ab0dac7bd4bfe7e3313f98819e7074342276",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 15681,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "Pahe",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Pahe.cs3",
+        "name": "Pahe"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://new3.pusatfilm21info.com&sz=%size%",
+        "fileHash": "sha256-82f2a0bd489cdeb591385108e2a9a07daec5a812b17656459ce5206b78959c9f",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 36969,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExagonZero"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 4,
+        "internalName": "PusatFilm",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/PusatFilm.cs3",
+        "name": "PusatFilm"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=http://rebahinxxi3.website&sz=%size%",
+        "fileHash": "sha256-0bc34380968af43858628728fba1015382a482433e60be00d576f72702156edd",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 23425,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExagonZero"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 1,
+        "internalName": "Rebahin",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Rebahin.cs3",
+        "name": "Rebahin"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=http://167.71.237.49&sz=%size%",
+        "fileHash": "sha256-35de2780258d4f502f20f3ab15852964f63bb35a3b1dcb5d553f8505acfbc188",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 15783,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "NSFW"
+        ],
+        "version": 1,
+        "internalName": "SemiRebahin",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/SemiRebahin.cs3",
+        "name": "SemiRebahin"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://x6.sokuja.uk&sz=%size%",
+        "fileHash": "sha256-61b025aed7446405d8dd06edfbc88a3b949f93f095735f2b7b4c03df878af813",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 25242,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "AnimeMovie",
+            "OVA",
+            "Anime"
+        ],
+        "version": 4,
+        "internalName": "Sokuja",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/Sokuja.cs3",
+        "name": "Sokuja"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://www.tokusatsuindo.com&sz=%size%",
+        "fileHash": "sha256-5319683b2aa74bd9b69e800561b4689de0941b80ed2e9c4af8d95ba9a2d597c0",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 37763,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 1,
+        "internalName": "TokusatsuIndo",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/TokusatsuIndo.cs3",
+        "name": "TokusatsuIndo"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://yunshanid.site&sz=%size%",
+        "fileHash": "sha256-82acc0b59b04c215600933c74111f7adc3d8950834794aa88aa0c142befeb07a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ExagonZero/STR-indo",
+        "fileSize": 26770,
+        "status": 1,
+        "language": "id",
+        "authors": [
+            "ExtremeBoy"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 1,
+        "internalName": "YunshanID",
+        "url": "https://raw.githubusercontent.com/ExagonZero/STR-indo/builds/YunshanID.cs3",
+        "name": "YunshanID"
+    }
+]
