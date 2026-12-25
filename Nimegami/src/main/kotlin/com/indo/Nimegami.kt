@@ -360,6 +360,7 @@ val sortedEpisodes = episodes
 
     // VIDEO LINKS
     
+
 override suspend fun loadLinks(
     data: String,
     isCasting: Boolean,
@@ -367,9 +368,7 @@ override suspend fun loadLinks(
     callback: (ExtractorLink) -> Unit
 ): Boolean {
 
-    val episodeNumber = Regex(
-        """#episode_(\d+)"""
-    )
+    val episodeNumber = Regex("""#episode_(\d+)""")
         .find(data)
         ?.groupValues
         ?.getOrNull(1)
@@ -378,15 +377,14 @@ override suspend fun loadLinks(
 
     val pageUrl = data.substringBefore("#")
 
-    val doc = nimegamiHttp.get(pageUrl).document
+    val pageDoc = nimegamiHttp.get(pageUrl).document
 
-    // Cari link download berdasarkan episode
-    val serverLinks = doc.select("a[href*='/download/']")
+    // Cari link download untuk episode yang dipilih
+    val serverLinks = pageDoc.select("a[href*='/download/']")
         .mapNotNull { element ->
 
-            val href = fixUrlNull(
-                element.attr("href")
-            ) ?: return@mapNotNull null
+            val href = fixUrlNull(element.attr("href"))
+                ?: return@mapNotNull null
 
             val match = Regex(
                 """/download/(\d+)/(\d+p)/"""
@@ -399,91 +397,118 @@ override suspend fun loadLinks(
                 return@mapNotNull null
             }
 
-            val quality = match.groupValues[2]
-
-            Triple(href, quality, element.text())
+            Triple(
+                href,
+                match.groupValues[2],
+                element.text().trim()
+            )
         }
-        .sortedByDescending { it.second.removeSuffix("p").toIntOrNull() ?: 0 }
+        .sortedByDescending {
+            it.second.removeSuffix("p").toIntOrNull() ?: 0
+        }
 
     if (serverLinks.isEmpty()) return false
 
     var found = false
 
+    // Periksa player pada halaman detail dan download
+    val candidates = linkedSetOf<String>()
+
+    // Ambil iframe dan video dari halaman detail
+    pageDoc.select(
+        "iframe[src], iframe[data-src], " +
+        "video[src], video source[src], " +
+        "[data-player], [data-embed]"
+    ).forEach { element ->
+
+        val raw = element.attr("src")
+            .ifBlank { element.attr("data-src") }
+            .ifBlank { element.attr("data-embed") }
+            .ifBlank { element.attr("data-player") }
+
+        fixUrlNull(raw)?.let {
+            candidates.add(it)
+        }
+    }
+
+    // Periksa setiap server download
     for ((serverUrl, quality, serverName) in serverLinks) {
 
         try {
 
-            // Buka endpoint download untuk mendapatkan player
             val response = nimegamiHttp.get(serverUrl)
-
-            val resolvedUrl = response.url
             val playerDoc = response.document
 
-            val candidates = linkedSetOf<String>()
-
             // URL hasil redirect
+            val redirectedUrl = response.url
+
             if (
-                resolvedUrl.isNotBlank() &&
-                !resolvedUrl.contains("nimegami.id")
+                redirectedUrl.startsWith("http") &&
+                !redirectedUrl.contains("nimegami.id")
             ) {
-                candidates.add(resolvedUrl)
+                candidates.add(redirectedUrl)
             }
 
-            // IFRAME PLAYER
+            // IFRAME, VIDEO, DAN DATA PLAYER
             playerDoc.select(
-                "iframe[src], iframe[data-src]"
-            ).forEach { iframe ->
-
-                val src = iframe.attr("src")
-                    .ifBlank { iframe.attr("data-src") }
-
-                fixUrlNull(src)?.let {
-                    candidates.add(it)
-                }
-            }
-
-            // VIDEO SOURCE
-            playerDoc.select(
-                "video source[src], video[src]"
-            ).forEach { video ->
-
-                fixUrlNull(video.attr("src"))?.let {
-                    candidates.add(it)
-                }
-            }
-
-            // DATA PLAYER
-            playerDoc.select(
-                "[data-src], [data-url]"
+                "iframe[src], iframe[data-src], " +
+                "video[src], video source[src], " +
+                "[data-src], [data-url], " +
+                "[data-embed], [data-player]"
             ).forEach { element ->
 
-                val src = element.attr("data-src")
+                val raw = element.attr("src")
+                    .ifBlank { element.attr("data-src") }
                     .ifBlank { element.attr("data-url") }
+                    .ifBlank { element.attr("data-embed") }
+                    .ifBlank { element.attr("data-player") }
 
-                fixUrlNull(src)?.let {
+                fixUrlNull(raw)?.let {
                     candidates.add(it)
                 }
             }
 
-            // EKSTRAKTOR
-            for (candidate in candidates) {
+            // BACA URL YANG TERTANAM DI JAVASCRIPT
+            playerDoc.select("script").forEach { script ->
 
-                try {
+                val scriptContent = script.data() + script.html()
 
-                    val loaded = loadExtractor(
-                        candidate,
-                        serverUrl,
-                        subtitleCallback,
-                        callback
-                    )
+                Regex("""https?[^"'<> \t\r\n]+""")
+                    .findAll(scriptContent)
+                    .forEach { match ->
 
-                    if (loaded) {
-                        found = true
+                        val raw = match.value
+                            .replace("\\/", "/")
+                            .replace("&amp;", "&")
+                            .trimEnd(';', ',', ')')
+
+                        if (raw.startsWith("http")) {
+                            candidates.add(raw)
+                        }
                     }
+            }
 
-                } catch (_: Exception) {
-                    continue
-                }
+        } catch (_: Exception) {
+            continue
+        }
+    }
+
+    // Jalankan extractor untuk semua kandidat
+    for (candidate in candidates) {
+
+        if (!candidate.startsWith("http")) continue
+
+        try {
+
+            val loaded = loadExtractor(
+                candidate,
+                pageUrl,
+                subtitleCallback,
+                callback
+            )
+
+            if (loaded) {
+                found = true
             }
 
         } catch (_: Exception) {
@@ -493,4 +518,5 @@ override suspend fun loadLinks(
 
     return found
 }
+
 
