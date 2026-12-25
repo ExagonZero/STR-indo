@@ -352,6 +352,7 @@ class Nimegami : MainAPI() {
         }
     }
 
+    
     // VIDEO LINKS
     override suspend fun loadLinks(
         data: String,
@@ -368,7 +369,6 @@ class Nimegami : MainAPI() {
             ?: return false
 
         val pageUrl = data.substringBefore("#")
-
         val candidates = linkedMapOf<String, String>()
 
         // NORMALIZE URL
@@ -376,7 +376,6 @@ class Nimegami : MainAPI() {
             raw: String,
             baseUrl: String
         ) {
-
             val cleaned = raw
                 .replace("\\/", "/")
                 .replace("&amp;", "&")
@@ -397,14 +396,17 @@ class Nimegami : MainAPI() {
                 return
             }
 
+            // Jangan buang URL internal Nimegami.
             if (
-                resolved.startsWith("http") &&
-                !resolved.contains("nimegami.id", true)
+                resolved.startsWith("http://") ||
+                resolved.startsWith("https://")
             ) {
-                candidates.putIfAbsent(
-                    resolved,
-                    baseUrl
-                )
+                if (resolved != baseUrl) {
+                    candidates.putIfAbsent(
+                        resolved,
+                        baseUrl
+                    )
+                }
             }
         }
 
@@ -437,7 +439,6 @@ class Nimegami : MainAPI() {
                 val href = element.attr("abs:href")
 
                 if (
-                    href.contains("hianime", true) ||
                     href.contains("embed", true) ||
                     href.contains("player", true) ||
                     href.contains("stream", true)
@@ -472,7 +473,6 @@ class Nimegami : MainAPI() {
                         }
 
                         if (
-                            raw.contains("hianime", true) ||
                             raw.contains("embed", true) ||
                             raw.contains("player", true) ||
                             raw.contains("stream", true) ||
@@ -493,15 +493,15 @@ class Nimegami : MainAPI() {
             return false
         }
 
-        // 2. FIND DOWNLOAD LINKS
-        val downloadLinks = detailDoc.select("a[href]")
+        // 2. FIND DOWNLOAD AND STREAMING LINKS
+        val episodeLinks = detailDoc.select("a[href]")
             .mapNotNull { element ->
 
                 val href = element.attr("abs:href")
                     .ifBlank { element.attr("href") }
 
                 val match = Regex(
-                    """/download/(\d+)/(\d+p)/([^/?#]+)"""
+                    """/(?:download|streaming)/(\d+)/(\d+p)/([^/?#]+)"""
                 ).find(href)
                     ?: return@mapNotNull null
 
@@ -529,52 +529,60 @@ class Nimegami : MainAPI() {
         scanPlayer(detailDoc, pageUrl)
 
         // 4. OPEN STREAMING PAGES
-for ((downloadUrl, quality, server) in downloadLinks) {
+        for ((originalUrl, quality, server) in episodeLinks) {
 
-    val streamingUrl = downloadUrl.replace(
-        "/download/",
-        "/streaming/"
-    )
-
-    // Coba halaman streaming terlebih dahulu,
-    // kemudian halaman download sebagai fallback.
-    val pagesToTry = listOf(
-        streamingUrl,
-        downloadUrl
-    ).distinct()
-
-    for (targetUrl in pagesToTry) {
-
-        try {
-
-            val response = nimegamiHttp.get(targetUrl)
-
-            val finalUrl = response.url
-
-            if (finalUrl != targetUrl) {
-                addCandidate(
-                    finalUrl,
-                    targetUrl
-                )
-            }
-
-            scanPlayer(
-                response.document,
-                finalUrl
+            val streamingUrl = originalUrl.replace(
+                "/download/",
+                "/streaming/"
             )
 
-        } catch (_: Exception) {
-            continue
-        }
-    }
-}
+            val pagesToTry = listOf(
+                streamingUrl,
+                originalUrl
+            ).distinct()
 
-        // 5. LOAD EXTRACTORS
+            for (targetUrl in pagesToTry) {
+
+                try {
+                    val response = nimegamiHttp.get(targetUrl)
+                    val finalUrl = response.url
+
+                    scanPlayer(
+                        response.document,
+                        finalUrl
+                    )
+
+                    if (finalUrl != targetUrl) {
+                        addCandidate(
+                            finalUrl,
+                            targetUrl
+                        )
+                    }
+
+                } catch (_: Exception) {
+                    continue
+                }
+            }
+        }
+
+        // 5. LOAD EXTERNAL EXTRACTORS
         var found = false
 
         for ((candidate, referer) in candidates) {
 
             try {
+
+                val host = URL(candidate).host
+
+                // Internal Nimegami pages are not video extractors.
+                if (
+                    host.equals(
+                        URL(mainUrl).host,
+                        ignoreCase = true
+                    )
+                ) {
+                    continue
+                }
 
                 val loaded = loadExtractor(
                     candidate,
@@ -594,4 +602,5 @@ for ((downloadUrl, quality, server) in downloadLinks) {
 
         return found
     }
+
 }
