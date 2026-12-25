@@ -23,7 +23,6 @@ class Nimegami : MainAPI() {
         TvType.OVA
     )
 
-    // HTTP CLIENT
     private val nimegamiHttp by lazy {
         Requests(
             baseClient = app.baseClient.newBuilder()
@@ -32,7 +31,6 @@ class Nimegami : MainAPI() {
                         .newBuilder()
                         .header("Accept-Encoding", "gzip")
                         .build()
-
                     chain.proceed(request)
                 }
                 .build(),
@@ -41,14 +39,12 @@ class Nimegami : MainAPI() {
         )
     }
 
-    // MAIN PAGE
     override val mainPage = mainPageOf(
         "$mainUrl/anime/?sort=updated" to "Terbaru",
         "$mainUrl/anime/" to "Anime",
         "$mainUrl/movie/" to "Movie"
     )
 
-    // IMAGE
     private fun getImage(element: Element): String? {
         val image = element.selectFirst("img") ?: return null
 
@@ -60,17 +56,14 @@ class Nimegami : MainAPI() {
         return fixUrlNull(raw)
     }
 
-    // PARSE ANIME CARD
     private fun Element.toAnimeResult(): AnimeSearchResponse? {
-
         val link = if (tagName() == "a") {
             this
         } else {
             selectFirst("a[href]") ?: return null
         }
 
-        val href = fixUrlNull(link.attr("href"))
-            ?: return null
+        val href = fixUrlNull(link.attr("href")) ?: return null
 
         if (!href.startsWith("$mainUrl/")) return null
 
@@ -81,18 +74,9 @@ class Nimegami : MainAPI() {
         if (path.isBlank()) return null
 
         val excluded = listOf(
-            "anime",
-            "movie",
-            "genre",
-            "category",
-            "bookmark",
-            "login",
-            "register",
-            "search",
-            "about",
-            "contact",
-            "privacy-policy",
-            "terms"
+            "anime", "movie", "genre", "category",
+            "bookmark", "login", "register", "search",
+            "about", "contact", "privacy-policy", "terms"
         )
 
         if (path.lowercase() in excluded) return null
@@ -132,34 +116,20 @@ class Nimegami : MainAPI() {
         }
     }
 
-    // PARSE CATALOG
-    private fun parseAnimeCards(
-        doc: Document
-    ): List<SearchResponse> {
-
+    private fun parseAnimeCards(doc: Document): List<SearchResponse> {
         val results = mutableListOf<SearchResponse>()
 
-        doc.select(
-            "article.anime-card > a.poster-link"
-        ).forEach { link ->
-
-            val result = link.toAnimeResult()
-                ?: return@forEach
-
-            results.add(result)
-        }
+        doc.select("article.anime-card > a.poster-link")
+            .forEach { link ->
+                val result = link.toAnimeResult() ?: return@forEach
+                results.add(result)
+            }
 
         if (results.isEmpty()) {
-
             doc.select(
-                ".anime-card a[href], " +
-                ".poster-link[href], " +
-                ".anime-item a[href]"
+                ".anime-card a[href], .poster-link[href], .anime-item a[href]"
             ).forEach { element ->
-
-                val result = element.toAnimeResult()
-                    ?: return@forEach
-
+                val result = element.toAnimeResult() ?: return@forEach
                 results.add(result)
             }
         }
@@ -167,37 +137,21 @@ class Nimegami : MainAPI() {
         return results.distinctBy { it.url }
     }
 
-    // HOME / CATALOG
     override suspend fun getMainPage(
         page: Int,
         request: MainPageRequest
     ): HomePageResponse {
 
         val targetUrl = when {
+            request.data.contains("/movie/") ->
+                "$mainUrl/movie/" + if (page > 1) "?page=$page" else ""
 
-            request.data.contains("/movie/") -> {
-                if (page > 1) {
-                    "$mainUrl/movie/?page=$page"
-                } else {
-                    "$mainUrl/movie/"
-                }
-            }
+            request.name == "Terbaru" ->
+                "$mainUrl/anime/?sort=updated" +
+                    if (page > 1) "&page=$page" else ""
 
-            request.name == "Terbaru" -> {
-                if (page > 1) {
-                    "$mainUrl/anime/?sort=updated&page=$page"
-                } else {
-                    "$mainUrl/anime/?sort=updated"
-                }
-            }
-
-            else -> {
-                if (page > 1) {
-                    "$mainUrl/anime/?page=$page"
-                } else {
-                    "$mainUrl/anime/"
-                }
-            }
+            else ->
+                "$mainUrl/anime/" + if (page > 1) "?page=$page" else ""
         }
 
         val doc = nimegamiHttp.get(targetUrl).document
@@ -208,21 +162,12 @@ class Nimegami : MainAPI() {
         ) != null
 
         return newHomePageResponse(
-            listOf(
-                HomePageList(
-                    request.name,
-                    results
-                )
-            ),
+            listOf(HomePageList(request.name, results)),
             hasNext
         )
     }
 
-    // SEARCH
-    override suspend fun search(
-        query: String
-    ): List<SearchResponse> {
-
+    override suspend fun search(query: String): List<SearchResponse> {
         val encoded = URLEncoder.encode(query, "UTF-8")
 
         val urls = listOf(
@@ -231,33 +176,23 @@ class Nimegami : MainAPI() {
         )
 
         for (url in urls) {
-
             val doc = nimegamiHttp.get(url).document
             val results = parseAnimeCards(doc)
 
-            if (results.isNotEmpty()) {
-                return results
-            }
+            if (results.isNotEmpty()) return results
         }
 
         return emptyList()
     }
 
-    // DETAIL ANIME
-    override suspend fun load(
-        url: String
-    ): LoadResponse {
-
+    override suspend fun load(url: String): LoadResponse {
         val doc = nimegamiHttp.get(url).document
 
         val title = doc.selectFirst(
             "header.post-header h1, h1"
         )?.text()?.trim()
             ?.replace(
-                Regex(
-                    "^Nonton\\s+",
-                    RegexOption.IGNORE_CASE
-                ),
+                Regex("^Nonton\\s+", RegexOption.IGNORE_CASE),
                 ""
             )
             ?.replace(
@@ -280,18 +215,16 @@ class Nimegami : MainAPI() {
 
         val plot = doc.selectFirst(
             ".sinopsis, .description, .entry-content, " +
-            "[class*=synopsis], .synopsis-block"
+                "[class*=synopsis], .synopsis-block"
         )?.text()?.trim()
 
         val tags = doc.select(
             "a[href*=genre], a[href*=category], " +
-            ".genres a, .tags a, .post-genres a"
-        )
-            .map { it.text().trim() }
+                ".genres a, .tags a, .post-genres a"
+        ).map { it.text().trim() }
             .filter { it.isNotBlank() }
             .distinct()
 
-        // EPISODES
         val episodeNumbers = doc.select("a[href]")
             .mapNotNull { element ->
                 Regex("""/download/(\d+)/""")
@@ -304,14 +237,12 @@ class Nimegami : MainAPI() {
             .sorted()
 
         val episodes = episodeNumbers.map { number ->
-
             newEpisode("$url#episode_$number") {
                 name = "Episode $number"
                 episode = number
             }
         }
 
-        // DETECT MOVIE
         val pageText = doc.text()
 
         val isMovie = pageText.contains(
@@ -320,9 +251,7 @@ class Nimegami : MainAPI() {
             Regex("TV SERIES", RegexOption.IGNORE_CASE)
         )
 
-        // MOVIE RESPONSE
         if (isMovie && episodes.isEmpty()) {
-
             return newMovieLoadResponse(
                 title,
                 url,
@@ -335,7 +264,6 @@ class Nimegami : MainAPI() {
             }
         }
 
-        // ANIME RESPONSE
         return newAnimeLoadResponse(
             title,
             url,
@@ -352,195 +280,7 @@ class Nimegami : MainAPI() {
         }
     }
 
-    // VIDEO LINKS
-    override suspend fun loadLinks(
-        data: String,
-        isCasting: Boolean,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-
-        val episodeNumber = Regex("""#episode_(\d+)""")
-            .find(data)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-            ?: return false
-
-        val pageUrl = data.substringBefore("#")
-
-        // STORE VIDEO LINKS
-        val videoLinks = linkedMapOf<String, Pair<String, Int>>()
-
-        // ADD VIDEO LINK
-        fun addVideo(
-            rawUrl: String,
-            referer: String,
-            quality: Int
-        ) {
-            val videoUrl = rawUrl
-                .replace("\\/", "/")
-                .replace("&amp;", "&")
-                .trim()
-                .trim('"', '\'', '`')
-
-            if (
-                videoUrl.isBlank() ||
-                !videoUrl.startsWith("http")
-            ) return
-
-            videoLinks.putIfAbsent(
-                videoUrl,
-                Pair(referer, quality)
-            )
-        }
-
-        // READ PLAYER DATA-SRC
-        fun readPlayer(
-            doc: Document,
-            referer: String,
-            fallbackQuality: Int
-        ) {
-            val player = doc.selectFirst("#player")
-
-            val videoUrl = player
-                ?.attr("data-src")
-                ?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("video source[src]")
-                    ?.attr("src")
-                    ?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("video[src]")
-                    ?.attr("src")
-                    ?.takeIf { it.isNotBlank() }
-
-            if (videoUrl.isNullOrBlank()) return
-
-            val detectedQuality = player
-                ?.attr("data-quality")
-                ?.removeSuffix("p")
-                ?.toIntOrNull()
-                ?: fallbackQuality
-
-            addVideo(
-                videoUrl,
-                referer,
-                detectedQuality
-            )
-        }
-
-        // GET DETAIL PAGE
-        val detailDoc = try {
-            nimegamiHttp.get(pageUrl).document
-        } catch (_: Exception) {
-            return false
-        }
-
-        // FIND EPISODE STREAMING LINKS
-        val episodeLinks = detailDoc.select("a[href]")
-            .mapNotNull { element ->
-
-                val href = element.attr("abs:href")
-                    .ifBlank { element.attr("href") }
-
-                val match = Regex(
-                    """/(?:download|streaming)/(\d+)/(\d+p)/([^/?#]+)"""
-                ).find(href)
-                    ?: return@mapNotNull null
-
-                val number = match.groupValues[1]
-                    .toIntOrNull()
-                    ?: return@mapNotNull null
-
-                if (number != episodeNumber) {
-                    return@mapNotNull null
-                }
-
-                Triple(
-                    href,
-                    match.groupValues[2]
-                        .removeSuffix("p")
-                        .toIntOrNull() ?: 0,
-                    element.text().trim()
-                )
-            }
-            .distinctBy { it.first }
-            .sortedByDescending { it.second }
-
-        // OPEN STREAMING PAGES
-        for ((originalUrl, quality, _) in episodeLinks) {
-
-            val streamingUrl = originalUrl.replace(
-                "/download/",
-                "/streaming/"
-            )
-
-            try {
-                val response = nimegamiHttp.get(streamingUrl)
-                val streamDoc = response.document
-                val finalUrl = response.url
-
-                // READ CURRENT QUALITY
-                readPlayer(
-                    streamDoc,
-                    finalUrl,
-                    quality
-                )
-
-                // FIND ALL AVAILABLE QUALITIES
-                val qualityOptions = streamDoc.select(
-                    "#qualityPanel .quality-option[data-quality-url]"
-                )
-
-                for (option in qualityOptions) {
-
-                    val qualityUrl = option.attr(
-                        "data-quality-url"
-                    )
-
-                    val qualityNumber = option.text()
-                        .replace(Regex("""[^0-9]"""), "")
-                        .toIntOrNull()
-                        ?: quality
-
-                    if (qualityUrl.isBlank()) continue
-
-                    val targetUrl = try {
-                        URL(
-                            URL(finalUrl),
-                            qualityUrl
-                        ).toString()
-                    } catch (_: Exception) {
-                        continue
-                    }
-
-                    // SKIP ALREADY OPENED PAGE
-                    if (targetUrl == finalUrl) continue
-
-                    try {
-                        val qualityResponse = nimegamiHttp.get(
-                            targetUrl,
-                            headers = mapOf(
-                                "Referer" to finalUrl
-                            )
-                        )
-
-                        readPlayer(
-                            qualityResponse.document,
-                            qualityResponse.url,
-                            qualityNumber
-                        )
-
-                    } catch (_: Exception) {
-                        continue
-                    }
-                }
-
-            } catch (_: Exception) {
-                continue
-            }
-
-
-    // VIDEO LINKS
+    // HANYA SATU FUNGSI LOADLINKS
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -587,6 +327,7 @@ class Nimegami : MainAPI() {
                 .replace("\\/", "/")
                 .replace("&amp;", "&")
                 .trim()
+                .trim('"', '\'', '`')
 
             if (!cleanUrl.startsWith("http")) return
 
@@ -597,13 +338,10 @@ class Nimegami : MainAPI() {
         }
 
         try {
-            // Ambil halaman detail anime
             val detailDoc = nimegamiHttp.get(pageUrl).document
 
-            // Cari halaman streaming episode yang diminta
             val episodeLinks = detailDoc.select("a[href]")
                 .mapNotNull { element ->
-
                     val href = element.attr("abs:href")
                         .ifBlank { element.attr("href") }
 
@@ -632,9 +370,7 @@ class Nimegami : MainAPI() {
 
             if (episodeLinks.isEmpty()) return false
 
-            // Buka halaman streaming
             for ((originalUrl, quality, _) in episodeLinks) {
-
                 val streamingUrl = originalUrl.replace(
                     "/download/",
                     "/streaming/"
@@ -645,20 +381,13 @@ class Nimegami : MainAPI() {
                     val streamDoc = response.document
                     val finalUrl = response.url
 
-                    // Ambil video dari player utama
-                    extractVideo(
-                        streamDoc,
-                        finalUrl,
-                        quality
-                    )
+                    extractVideo(streamDoc, finalUrl, quality)
 
-                    // Cari pilihan resolusi lainnya
                     val qualityOptions = streamDoc.select(
                         "#qualityPanel .quality-option"
                     )
 
                     for (option in qualityOptions) {
-
                         val qualityUrl = option.attr("data-quality-url")
                             .ifBlank { option.attr("href") }
                             .ifBlank { option.attr("data-href") }
@@ -686,9 +415,7 @@ class Nimegami : MainAPI() {
                         try {
                             val qualityResponse = nimegamiHttp.get(
                                 targetUrl,
-                                headers = mapOf(
-                                    "Referer" to finalUrl
-                                )
+                                headers = mapOf("Referer" to finalUrl)
                             )
 
                             extractVideo(
@@ -696,18 +423,15 @@ class Nimegami : MainAPI() {
                                 qualityResponse.url,
                                 qualityNumber
                             )
-
                         } catch (_: Exception) {
                             continue
                         }
                     }
-
                 } catch (_: Exception) {
                     continue
                 }
             }
 
-            // Kirim tautan video ke CloudStream
             var found = false
 
             for ((videoUrl, info) in videoLinks) {
@@ -734,5 +458,4 @@ class Nimegami : MainAPI() {
             return false
         }
     }
-
 }
