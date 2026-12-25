@@ -527,16 +527,182 @@ override suspend fun loadLinks(
                 addCandidate(raw)
             }
 
-            // Periksa script pada halaman download
-            downloadDoc.select("script").forEach { script ->
+override suspend fun loadLinks(
+    data: String,
+    isCasting: Boolean,
+    subtitleCallback: (SubtitleFile) -> Unit,
+    callback: (ExtractorLink) -> Unit
+): Boolean {
+
+    val episodeNumber = Regex("""#episode_(\d+)""")
+        .find(data)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.toIntOrNull()
+        ?: return false
+
+    val pageUrl = data.substringBefore("#")
+
+    val candidates = linkedSetOf<String>()
+    var found = false
+
+    fun addUrl(raw: String, baseUrl: String) {
+        val value = raw
+            .replace("\\/", "/")
+            .replace("&amp;", "&")
+            .replace("\\u0026", "&")
+            .trim()
+            .trim('"', '\'', '`')
+            .trimEnd(';', ',', ')', ']')
+
+        if (
+            value.isBlank() ||
+            value.startsWith("javascript:", true) ||
+            value.startsWith("data:", true)
+        ) return
+
+        val fixed = fixUrlNull(value)
+        if (fixed != null && fixed.startsWith("http")) {
+            candidates.add(fixed)
+        }
+    }
+
+    // 1. Ambil halaman detail
+    val detailDoc = try {
+        nimegamiHttp.get(pageUrl).document
+    } catch (e: Exception) {
+        return false
+    }
+
+    // 2. Cari URL streaming episode
+    val streamingUrls = detailDoc.select("a[href]")
+        .mapNotNull { element ->
+
+            val href = fixUrlNull(element.attr("href"))
+                ?: return@mapNotNull null
+
+            val match = Regex(
+                """/streaming/(\d+)/(\d+p)/"""
+            ).find(href) ?: return@mapNotNull null
+
+            val number = match.groupValues[1].toIntOrNull()
+                ?: return@mapNotNull null
+
+            if (number != episodeNumber) {
+                return@mapNotNull null
+            }
+
+            Triple(
+                href,
+                match.groupValues[2],
+                element.text().trim()
+            )
+        }
+        .distinctBy { it.first }
+        .sortedByDescending {
+            it.second.removeSuffix("p").toIntOrNull() ?: 0
+        }
+
+    // 3. Jika link tidak ditemukan, jangan langsung berhenti.
+    // Periksa link download sebagai fallback.
+    val downloadUrls = detailDoc.select("a[href*='/download/']")
+        .mapNotNull { element ->
+
+            val href = fixUrlNull(element.attr("href"))
+                ?: return@mapNotNull null
+
+            val match = Regex(
+                """/download/(\d+)/(\d+p)/"""
+            ).find(href) ?: return@mapNotNull null
+
+            if (
+                match.groupValues[1].toIntOrNull() != episodeNumber
+            ) return@mapNotNull null
+
+            Triple(
+                href,
+                match.groupValues[2],
+                element.text().trim()
+            )
+        }
+
+    val targets = (streamingUrls + downloadUrls)
+        .distinctBy { it.first }
+        .sortedByDescending {
+            it.second.removeSuffix("p").toIntOrNull() ?: 0
+        }
+
+    // 4. Kunjungi setiap halaman player
+    for ((targetUrl, quality, serverName) in targets) {
+
+        try {
+
+            val response = nimegamiHttp.get(targetUrl)
+            val playerDoc = response.document
+
+            // Redirect
+            if (
+                response.url.startsWith("http") &&
+                !response.url.contains("nimegami.id", true)
+            ) {
+                candidates.add(response.url)
+            }
+
+            // 5. Cari iframe dan video
+            playerDoc.select(
+                "iframe[src], iframe[data-src], " +
+                "video[src], video source[src], " +
+                "[data-src], [data-url], " +
+                "[data-embed], [data-player]"
+            ).forEach { element ->
+
+                val raw = element.attr("src")
+                    .ifBlank { element.attr("data-src") }
+                    .ifBlank { element.attr("data-url") }
+                    .ifBlank { element.attr("data-embed") }
+                    .ifBlank { element.attr("data-player") }
+
+                addUrl(raw, targetUrl)
+            }
+
+            // 6. Periksa script player
+            playerDoc.select("script").forEach { script ->
 
                 val content = script.data() + script.html()
 
-                Regex("""https?://[^"'<>\\\s]+""")
-                    .findAll(content)
-                    .forEach { match ->
-                        addCandidate(match.value)
+                val patterns = listOf(
+                    Regex("""https?://[^"'<>\\\s]+"""),
+                    Regex(
+                        """(?:file|src|url|embed|iframe)\s*[:=]\s*["']([^"']+)["']"""
+                    ),
+                    Regex(
+                        """(?:file|src|url|embed|iframe)\s*[:=]\s*`([^`]+)`"""
+                    )
+                )
+
+                patterns.forEachIndexed { index, pattern ->
+
+                    pattern.findAll(content).forEach { match ->
+
+                        val raw = if (index == 0) {
+                            match.value
+                        } else {
+                            match.groupValues.getOrNull(1).orEmpty()
+                        }
+
+                        if (
+                            raw.contains(".m3u8", true) ||
+                            raw.contains(".mp4", true) ||
+                            raw.contains("embed", true) ||
+                            raw.contains("player", true) ||
+                            raw.contains("drive", true) ||
+                            raw.contains("vidhide", true) ||
+                            raw.contains("kraken", true)
+                        ) {
+                            addUrl(raw, targetUrl)
+                        }
                     }
+                }
             }
 
         } catch (_: Exception) {
@@ -544,7 +710,7 @@ override suspend fun loadLinks(
         }
     }
 
-    // 6. Jalankan extractor
+    // 7. Kirim kandidat ke extractor CloudStream
     for (candidate in candidates) {
 
         try {
@@ -567,6 +733,7 @@ override suspend fun loadLinks(
 
     return found
 }
+
 
 }
 
