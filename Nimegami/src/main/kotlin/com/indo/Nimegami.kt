@@ -353,6 +353,7 @@ class Nimegami : MainAPI() {
     }
 
     
+    
     // VIDEO LINKS
     override suspend fun loadLinks(
         data: String,
@@ -396,7 +397,6 @@ class Nimegami : MainAPI() {
                 return
             }
 
-            // Jangan buang URL internal Nimegami.
             if (
                 resolved.startsWith("http://") ||
                 resolved.startsWith("https://")
@@ -416,7 +416,7 @@ class Nimegami : MainAPI() {
             baseUrl: String
         ) {
 
-            // IFRAME AND VIDEO
+            // IFRAME, VIDEO AND DATA ATTRIBUTES
             doc.select(
                 "iframe[src], iframe[data-src], " +
                 "video[src], video source[src], " +
@@ -433,7 +433,7 @@ class Nimegami : MainAPI() {
                 addCandidate(raw, baseUrl)
             }
 
-            // PLAYER LINKS
+            // PLAYER AND VIDEO LINKS
             doc.select("a[href]").forEach { element ->
 
                 val href = element.attr("abs:href")
@@ -441,13 +441,15 @@ class Nimegami : MainAPI() {
                 if (
                     href.contains("embed", true) ||
                     href.contains("player", true) ||
-                    href.contains("stream", true)
+                    href.contains("stream", true) ||
+                    href.contains("moldocloud.com", true) ||
+                    href.contains(".mp4", true)
                 ) {
                     addCandidate(href, baseUrl)
                 }
             }
 
-            // JAVASCRIPT
+            // JAVASCRIPT URL EXTRACTION
             doc.select("script").forEach { script ->
 
                 val content = script.data() + script.html()
@@ -473,6 +475,7 @@ class Nimegami : MainAPI() {
                         }
 
                         if (
+                            raw.contains("moldocloud", true) ||
                             raw.contains("embed", true) ||
                             raw.contains("player", true) ||
                             raw.contains("stream", true) ||
@@ -493,7 +496,7 @@ class Nimegami : MainAPI() {
             return false
         }
 
-        // 2. FIND DOWNLOAD AND STREAMING LINKS
+        // 2. FIND EPISODE LINKS
         val episodeLinks = detailDoc.select("a[href]")
             .mapNotNull { element ->
 
@@ -565,7 +568,7 @@ class Nimegami : MainAPI() {
             }
         }
 
-        // 5. LOAD EXTERNAL EXTRACTORS
+        // 5. SEND VIDEO TO CLOUDSTREAM
         var found = false
 
         for ((candidate, referer) in candidates) {
@@ -574,7 +577,44 @@ class Nimegami : MainAPI() {
 
                 val host = URL(candidate).host
 
-                // Internal Nimegami pages are not video extractors.
+                // DETECT MOLDOCLOUD DIRECT VIDEO
+                val isMoldocloud = host.contains(
+                    "moldocloud.com",
+                    ignoreCase = true
+                )
+
+                val isDirectMp4 = candidate.contains(
+                    ".mp4",
+                    ignoreCase = true
+                )
+
+                if (isMoldocloud || isDirectMp4) {
+
+                    val detectedQuality = Regex(
+                        """(\d{3,4})p"""
+                    ).find("$candidate $referer")
+                        ?.groupValues
+                        ?.getOrNull(1)
+                        ?.toIntOrNull()
+                        ?: 720
+
+                    callback(
+                        newExtractorLink(
+                            "Nimegami",
+                            "Moldocloud $detectedQuality" + "p",
+                            candidate,
+                            ExtractorLinkType.VIDEO
+                        ) {
+                            this.referer = referer
+                            this.quality = detectedQuality
+                        }
+                    )
+
+                    found = true
+                    continue
+                }
+
+                // OTHER EXTERNAL EXTRACTORS
                 if (
                     host.equals(
                         URL(mainUrl).host,
@@ -602,5 +642,6 @@ class Nimegami : MainAPI() {
 
         return found
     }
+
 
 }
